@@ -17,23 +17,19 @@ import {
   Activity,
   Bot,
   LogOut,
-  Lock,
-  Unlock,
   Printer,
   Sparkles,
   Pencil,
   AlertTriangle,
-  MessageSquareShare,
-  CheckCircle2,
-  ClipboardList,
   HelpCircle,
   UserMinus,
   CalendarOff,
   XCircle,
+  ClipboardList,
 } from 'lucide-react';
 import ThreeBackground from './ThreeBackground';
 
-type Role = 'Owner' | 'ClientAdmin' | 'Teacher' | 'Student';
+type Role = 'Owner' | 'PlatformOwner' | 'ClientAdmin' | 'Teacher' | 'Student';
 
 interface SessionUser {
   id: string;
@@ -80,46 +76,22 @@ export default function CoachingApp() {
   const [batchTeacher, setBatchTeacher] = useState('');
   const [batchSchedule, setBatchSchedule] = useState('');
   const [batchFee, setBatchFee] = useState('5000');
-  const [editingBatch, setEditingBatch] = useState<any>(null);
-  const [editBatchName, setEditBatchName] = useState('');
-  const [editBatchTeacher, setEditBatchTeacher] = useState('');
-  const [editBatchSchedule, setEditBatchSchedule] = useState('');
-  const [editBatchFee, setEditBatchFee] = useState('');
 
   const [tchName, setTchName] = useState('');
   const [tchSubject, setTchSubject] = useState('');
   const [tchPhone, setTchPhone] = useState('');
   const [tchSalary, setTchSalary] = useState('35000');
-  const [editingTeacher, setEditingTeacher] = useState<any>(null);
-  const [editTchName, setEditTchName] = useState('');
-  const [editTchSubject, setEditTchSubject] = useState('');
-  const [editTchPhone, setEditTchPhone] = useState('');
-  const [editTchSalary, setEditTchSalary] = useState('');
 
   const [feeStudentId, setFeeStudentId] = useState('');
   const [feeMonth, setFeeMonth] = useState('November 2026');
   const [feeAmount, setFeeAmount] = useState('5000');
   const [feeDueDate, setFeeDueDate] = useState('2026-11-10');
-  const [editingChallan, setEditingChallan] = useState<any>(null);
-  const [editFeeMonth, setEditFeeMonth] = useState('');
-  const [editFeeAmount, setEditFeeAmount] = useState('');
-  const [editFeeDueDate, setEditFeeDueDate] = useState('');
-  const [editFeeStatus, setEditFeeStatus] = useState('Pending');
 
   const [testTitle, setTestTitle] = useState('');
   const [testSubject, setTestSubject] = useState('Physics');
   const [testStudentId, setTestStudentId] = useState('');
   const [obtainedMarks, setObtainedMarks] = useState('85');
   const [totalMarks, setTotalMarks] = useState('100');
-  const [editingTest, setEditingTest] = useState<any>(null);
-  const [editTestTitle, setEditTestTitle] = useState('');
-  const [editTestSubject, setEditTestSubject] = useState('');
-  const [editObtainedMarks, setEditObtainedMarks] = useState('');
-  const [editTotalMarks, setEditTotalMarks] = useState('');
-
-  const [noteTitle, setNoteTitle] = useState('');
-  const [noteSubject, setNoteSubject] = useState('');
-  const [noteLink, setNoteLink] = useState('');
 
   const [syllabusSubject, setSyllabusSubject] = useState('Mathematics');
   const [syllabusChapter, setSyllabusChapter] = useState('');
@@ -155,6 +127,8 @@ export default function CoachingApp() {
   const [annMsg, setAnnMsg] = useState('');
   const [extraTrialDays, setExtraTrialDays] = useState(2);
 
+  const checkOwnerRole = (role?: string) => role === 'Owner' || role === 'PlatformOwner';
+
   const notify = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3500);
@@ -182,7 +156,7 @@ export default function CoachingApp() {
           setUser(json.user);
           setData(json.data);
           setAnnouncements(json.announcements || []);
-          if (json.user.role === 'Owner') {
+          if (checkOwnerRole(json.user.role)) {
             setActiveNav('owner_clients');
             await loadOwnerData();
           } else {
@@ -204,7 +178,7 @@ export default function CoachingApp() {
     try {
       const bodyPayload =
         modeOverride === 'trial' || loginTab === 'trial'
-          ? { username: trialName.trim() || 'Trial Coaching', email: 'trail@ourcoaching.pk' }
+          ? { username: trialName.trim() || 'Trial Coaching', email: 'trial@ourcoaching.pk' }
           : { email: email.trim(), password };
 
       const res = await fetch('/api/auth/login', {
@@ -229,7 +203,7 @@ export default function CoachingApp() {
       setUser(json.user);
       setData(json.data);
       setAnnouncements(json.announcements || []);
-      if (json.user.role === 'Owner') {
+      if (checkOwnerRole(json.user.role)) {
         setActiveNav('owner_clients');
         await loadOwnerData();
       } else {
@@ -285,7 +259,6 @@ export default function CoachingApp() {
       const teachers = current.teachers || [];
       const challans = current.challans || [];
       const tests = current.tests || [];
-      const notes = current.notes || [];
       const syllabus = current.syllabus || [];
       const doubts = current.doubts || [];
       const leaves = current.leaves || [];
@@ -311,29 +284,11 @@ export default function CoachingApp() {
       if (action === 'ADD_BATCH') {
         return { ...current, batches: [...batches, { id: 'bat_' + Date.now(), ...payload }] };
       }
-      if (action === 'EDIT_BATCH') {
-        return {
-          ...current,
-          batches: batches.map((b: any) => (b.id === payload.id ? { ...b, ...payload } : b)),
-        };
-      }
       if (action === 'ADD_TEACHER') {
         return { ...current, teachers: [...teachers, { id: 'tch_' + Date.now(), ...payload }] };
       }
-      if (action === 'EDIT_TEACHER') {
-        return {
-          ...current,
-          teachers: teachers.map((t: any) => (t.id === payload.id ? { ...t, ...payload } : t)),
-        };
-      }
       if (action === 'ADD_CHALLAN') {
         return { ...current, challans: [...challans, { id: 'fee_' + Date.now(), ...payload }] };
-      }
-      if (action === 'EDIT_CHALLAN') {
-        return {
-          ...current,
-          challans: challans.map((c: any) => (c.id === payload.id ? { ...c, ...payload } : c)),
-        };
       }
       if (action === 'MARK_CHALLAN_PAID') {
         return {
@@ -347,22 +302,6 @@ export default function CoachingApp() {
         const pct = tot > 0 ? (obt / tot) * 100 : 0;
         const grade = pct >= 80 ? 'A+' : pct >= 70 ? 'A' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : 'F';
         return { ...current, tests: [...tests, { id: 'tst_' + Date.now(), ...payload, grade }] };
-      }
-      if (action === 'EDIT_TEST') {
-        const tot = Number(payload.totalMarks || 100);
-        const obt = Number(payload.obtainedMarks || 0);
-        const pct = tot > 0 ? (obt / tot) * 100 : 0;
-        const grade = pct >= 80 ? 'A+' : pct >= 70 ? 'A' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : 'F';
-        return {
-          ...current,
-          tests: tests.map((t: any) => (t.id === payload.id ? { ...t, ...payload, grade } : t)),
-        };
-      }
-      if (action === 'ADD_NOTE') {
-        return {
-          ...current,
-          notes: [...notes, { id: 'nt_' + Date.now(), ...payload, date: new Date().toISOString().slice(0, 10) }],
-        };
       }
       if (action === 'ADD_SYLLABUS_TOPIC') {
         return { ...current, syllabus: [...syllabus, payload] };
@@ -471,20 +410,6 @@ export default function CoachingApp() {
           ),
         };
       }
-      if (action === 'UPDATE_PLAN_LIMIT') {
-        return {
-          ...current,
-          clients: clients.map((c: any) =>
-            c.clientId === payload.clientId
-              ? {
-                  ...c,
-                  planName: payload.planName || c.planName,
-                  studentLimit: Number(payload.studentLimit || c.studentLimit),
-                }
-              : c
-          ),
-        };
-      }
       if (action === 'EXTEND_GLOBAL_TRIAL') {
         return {
           ...current,
@@ -547,7 +472,9 @@ export default function CoachingApp() {
   };
 
   const exportCsv = (filename: string, rows: string[][]) => {
-    const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const csv = rows
+      .map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -559,7 +486,7 @@ export default function CoachingApp() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#060813] text-white">
+      <div className="min-h-screen flex items-center justify-center bg-transparent text-white">
         <ThreeBackground />
         <div className="relative z-10 text-sm tracking-wide animate-pulse">Loading Coaching ERP...</div>
       </div>
@@ -568,9 +495,9 @@ export default function CoachingApp() {
 
   if (lockedReason) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#060813] text-white p-6">
+      <div className="min-h-screen flex items-center justify-center bg-transparent text-white p-6">
         <ThreeBackground />
-        <div className="relative z-10 max-w-md w-full rounded-2xl bg-slate-950/85 border border-red-500/40 p-6 backdrop-blur-xl text-center space-y-4">
+        <div className="relative z-10 max-w-md w-full rounded-2xl bg-slate-950/75 border border-red-500/40 p-6 backdrop-blur-md text-center space-y-4">
           <ShieldAlert className="w-12 h-12 text-red-400 mx-auto" />
           <h2 className="text-xl font-bold text-red-300">Access Restricted</h2>
           <p className="text-sm text-slate-300">{lockedReason}</p>
@@ -587,18 +514,18 @@ export default function CoachingApp() {
 
   if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#060813] text-white p-4">
+      <div className="min-h-screen flex items-center justify-center bg-transparent text-white p-4">
         <ThreeBackground />
-        <div className="relative z-10 w-full max-w-md rounded-2xl bg-slate-950/85 border border-slate-800 p-6 backdrop-blur-xl shadow-2xl space-y-5">
+        <div className="relative z-10 w-full max-w-md rounded-2xl bg-slate-950/75 border border-slate-800/80 p-6 backdrop-blur-md shadow-2xl space-y-5">
           <div className="text-center space-y-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs">
               <Sparkles className="w-3.5 h-3.5" /> Our Coaching™ ERP
             </div>
             <h1 className="text-2xl font-bold tracking-tight">Coaching Management Portal</h1>
             <p className="text-xs text-slate-400">Multi-tenant institute, trial & owner control</p>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800 text-xs">
+          <div className="grid grid-cols-3 gap-1.5 bg-slate-900/80 p-1 rounded-xl border border-slate-800 text-xs">
             <button
               type="button"
               onClick={() => setLoginTab('trial')}
@@ -637,7 +564,7 @@ export default function CoachingApp() {
                   value={trialName}
                   onChange={(e) => setTrialName(e.target.value)}
                   placeholder="e.g. Apex Coaching Center"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/85 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
                 />
               </div>
             ) : (
@@ -650,7 +577,7 @@ export default function CoachingApp() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={loginTab === 'owner' ? 'owner@domain.com' : 'admin@coaching.pk'}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/85 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
                   />
                 </div>
                 <div>
@@ -661,7 +588,7 @@ export default function CoachingApp() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/85 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
                   />
                 </div>
               </>
@@ -690,14 +617,12 @@ export default function CoachingApp() {
     );
   }
 
-  const isOwner = user.role === 'Owner';
-  const isClientAdmin = user.role === 'ClientAdmin';
+  const isOwner = checkOwnerRole(user.role);
   const students = data?.students || [];
   const batches = data?.batches || [];
   const teachers = data?.teachers || [];
   const challans = data?.challans || [];
   const tests = data?.tests || [];
-  const notes = data?.notes || [];
   const syllabus = data?.syllabus || [];
   const doubts = data?.doubts || [];
   const leaves = data?.leaves || [];
@@ -747,11 +672,11 @@ export default function CoachingApp() {
     .reduce((acc: number, c: any) => acc + Number(c.monthlyFeeAmount || 0), 0);
 
   return (
-    <div className="min-h-screen flex bg-[#060813] text-slate-100">
+    <div className="min-h-screen flex bg-transparent text-slate-100">
       <ThreeBackground />
 
       {/* Sidebar */}
-      <aside className="relative z-20 w-64 shrink-0 bg-slate-950/90 border-r border-slate-800/80 backdrop-blur-xl flex flex-col justify-between p-4">
+      <aside className="relative z-10 w-64 shrink-0 bg-slate-950/75 border-r border-slate-800/80 backdrop-blur-md flex flex-col justify-between p-4">
         <div className="space-y-5">
           <div className="flex items-center gap-3 px-2 py-1">
             <div className="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
@@ -776,7 +701,7 @@ export default function CoachingApp() {
                   className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition ${
                     active
                       ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-900/80'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
@@ -796,7 +721,7 @@ export default function CoachingApp() {
           </button>
           <button
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-slate-900 hover:bg-red-500/20 border border-slate-800 hover:border-red-500/40 text-slate-300 hover:text-red-300 text-xs font-medium transition"
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-slate-900/85 hover:bg-red-500/20 border border-slate-800 hover:border-red-500/40 text-slate-300 hover:text-red-300 text-xs font-medium transition"
           >
             <LogOut className="w-4 h-4" /> Logout
           </button>
@@ -806,7 +731,7 @@ export default function CoachingApp() {
       {/* Main Content */}
       <main className="relative z-10 flex-1 p-6 overflow-y-auto space-y-6">
         {/* Top Banner */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-950/75 border border-slate-800/80 px-5 py-3.5 backdrop-blur-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-950/70 border border-slate-800/80 px-5 py-3.5 backdrop-blur-md">
           <div className="flex flex-wrap items-center gap-3 text-xs">
             {!isOwner && (
               <>
@@ -819,8 +744,9 @@ export default function CoachingApp() {
               </>
             )}
             {isOwner && (
-              <span className="text-slate-300">
-                Total Clients: <strong>{clients.length}</strong> • Workspaces: <strong>{workspacesCount}</strong>
+              <span className="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-semibold">
+                Platform Owner Console • Total Clients: <strong>{clients.length}</strong> • Workspaces:{' '}
+                <strong>{workspacesCount}</strong>
               </span>
             )}
           </div>
@@ -844,7 +770,7 @@ export default function CoachingApp() {
 
         {/* AI Assistant Drawer */}
         {aiOpen && (
-          <div className="rounded-2xl bg-slate-950/90 border border-amber-500/30 p-5 backdrop-blur-xl space-y-3">
+          <div className="rounded-2xl bg-slate-950/80 border border-amber-500/30 p-5 backdrop-blur-md space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-amber-300">
                 <Bot className="w-4 h-4" /> Coaching ERP AI Assistant
@@ -859,7 +785,7 @@ export default function CoachingApp() {
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
                 placeholder="Ask for test paper ideas, fee reminder message, or study plan..."
-                className="flex-1 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="flex-1 px-3.5 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <button
                 type="submit"
@@ -880,7 +806,7 @@ export default function CoachingApp() {
         {/* ================= OWNER VIEWS ================= */}
         {isOwner && activeNav === 'owner_clients' && (
           <div className="space-y-5">
-            <h2 className="text-xl font-bold">All Clients / Tenants List</h2>
+            <h2 className="text-xl font-bold">Platform Owner — All Clients / Tenants List</h2>
 
             <form
               onSubmit={(e) => {
@@ -900,7 +826,7 @@ export default function CoachingApp() {
                 setNewOwnerEmail('');
                 setNewOwnerPhone('');
               }}
-              className="grid grid-cols-1 md:grid-cols-6 gap-2.5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800"
+              className="grid grid-cols-1 md:grid-cols-6 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -908,33 +834,33 @@ export default function CoachingApp() {
                 value={newInstName}
                 onChange={(e) => setNewInstName(e.target.value)}
                 placeholder="Coaching Name"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="email"
                 value={newOwnerEmail}
                 onChange={(e) => setNewOwnerEmail(e.target.value)}
                 placeholder="Client Email"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={newOwnerPass}
                 onChange={(e) => setNewOwnerPass(e.target.value)}
                 placeholder="Password"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={newOwnerPhone}
                 onChange={(e) => setNewOwnerPhone(e.target.value)}
                 placeholder="WhatsApp"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <select
                 value={newStatus}
                 onChange={(e) => setNewStatus(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               >
                 <option value="Active">Active</option>
                 <option value="Trial">Trial</option>
@@ -948,7 +874,7 @@ export default function CoachingApp() {
               </button>
             </form>
 
-            <div className="rounded-2xl bg-slate-950/80 border border-slate-800 overflow-x-auto">
+            <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
@@ -1015,7 +941,7 @@ export default function CoachingApp() {
           <div className="space-y-4">
             <h2 className="text-xl font-bold">Trial & Kill-Switch Controls</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-3">
                 <div className="text-xs text-slate-400">Global Trial Status</div>
                 <div className="text-lg font-bold">
                   {ownerSys?.trialKilled ? 'Trial Disabled (Killed)' : 'Trial Active'}
@@ -1028,7 +954,7 @@ export default function CoachingApp() {
                 </button>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-3">
                 <div className="text-xs text-slate-400">Extend Trial Days</div>
                 <div className="text-lg font-bold">Extra Days: +{ownerSys?.trialExtraDays || 0}</div>
                 <div className="flex gap-2">
@@ -1036,7 +962,7 @@ export default function CoachingApp() {
                     type="number"
                     value={extraTrialDays}
                     onChange={(e) => setExtraTrialDays(Number(e.target.value))}
-                    className="w-20 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                    className="w-20 px-2.5 py-1.5 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
                   />
                   <button
                     onClick={() => sendOwnerAction('EXTEND_GLOBAL_TRIAL', { days: extraTrialDays })}
@@ -1047,7 +973,7 @@ export default function CoachingApp() {
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-3">
                 <div className="text-xs text-slate-400">Trial IP Lock Registry</div>
                 <div className="text-lg font-bold">
                   {(ownerSys?.trialIpRegistry || []).length} Tracked IPs
@@ -1066,13 +992,13 @@ export default function CoachingApp() {
         {isOwner && activeNav === 'owner_billing' && (
           <div className="space-y-4">
             <h2 className="text-xl font-bold">Billing & Revenue</h2>
-            <div className="p-5 rounded-2xl bg-slate-950/80 border border-slate-800">
+            <div className="p-5 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
               <div className="text-xs text-slate-400">Paid Monthly Subscriptions</div>
               <div className="text-2xl font-bold text-emerald-400 mt-1">
                 PKR {ownerRevenue.toLocaleString()}
               </div>
             </div>
-            <div className="rounded-2xl bg-slate-950/80 border border-slate-800 overflow-x-auto">
+            <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
@@ -1115,7 +1041,10 @@ export default function CoachingApp() {
                 { name: 'Pro Coaching', limit: 300, price: 'PKR 15,000/mo' },
                 { name: 'Enterprise Campus', limit: 1000, price: 'PKR 30,000/mo' },
               ].map((pl) => (
-                <div key={pl.name} className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+                <div
+                  key={pl.name}
+                  className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-1"
+                >
                   <div className="font-bold text-sm">{pl.name}</div>
                   <div className="text-xs text-indigo-300">{pl.price}</div>
                   <div className="text-xs text-slate-400">Student Cap: {pl.limit}</div>
@@ -1127,15 +1056,15 @@ export default function CoachingApp() {
 
         {isOwner && activeNav === 'owner_health' && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800">
+            <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
               <div className="text-xs text-slate-400">Active Workspaces</div>
               <div className="text-2xl font-bold mt-1">{workspacesCount}</div>
             </div>
-            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800">
+            <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
               <div className="text-xs text-slate-400">Registered Clients</div>
               <div className="text-2xl font-bold mt-1">{clients.length}</div>
             </div>
-            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800">
+            <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
               <div className="text-xs text-slate-400">System Status</div>
               <div className="text-2xl font-bold text-emerald-400 mt-1">Healthy</div>
             </div>
@@ -1145,12 +1074,15 @@ export default function CoachingApp() {
         {isOwner && activeNav === 'owner_logs' && (
           <div className="space-y-3">
             <h2 className="text-xl font-bold">IP & Activity Logs</h2>
-            <div className="rounded-2xl bg-slate-950/80 border border-slate-800 p-4 space-y-2 text-xs">
+            <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md p-4 space-y-2 text-xs">
               {(ownerSys?.activityLogs || []).length === 0 ? (
                 <div className="text-slate-400">No activity logs recorded yet.</div>
               ) : (
                 [...(ownerSys?.activityLogs || [])].reverse().map((log: any, i: number) => (
-                  <div key={i} className="flex flex-wrap justify-between gap-2 py-1.5 border-b border-slate-800/60">
+                  <div
+                    key={i}
+                    className="flex flex-wrap justify-between gap-2 py-1.5 border-b border-slate-800/60"
+                  >
                     <span>
                       <strong>{log.actor}</strong> — {log.action}
                     </span>
@@ -1175,7 +1107,7 @@ export default function CoachingApp() {
                 setAnnTitle('');
                 setAnnMsg('');
               }}
-              className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3"
+              className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-3"
             >
               <input
                 type="text"
@@ -1183,14 +1115,14 @@ export default function CoachingApp() {
                 value={annTitle}
                 onChange={(e) => setAnnTitle(e.target.value)}
                 placeholder="Announcement Title"
-                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="w-full px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <textarea
                 required
                 value={annMsg}
                 onChange={(e) => setAnnMsg(e.target.value)}
                 placeholder="Message to all coaching workspaces..."
-                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="w-full px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <button
                 type="submit"
@@ -1207,21 +1139,21 @@ export default function CoachingApp() {
           <div className="space-y-5">
             <h2 className="text-xl font-bold">{data?.instituteName || user.name} — Dashboard</h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800">
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
                 <div className="text-xs text-slate-400">Total Students</div>
                 <div className="text-2xl font-bold mt-1">{students.length}</div>
               </div>
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800">
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
                 <div className="text-xs text-slate-400">Batches</div>
                 <div className="text-2xl font-bold mt-1">{batches.length}</div>
               </div>
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800">
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
                 <div className="text-xs text-slate-400">Fees Collected</div>
                 <div className="text-2xl font-bold text-emerald-400 mt-1">
                   PKR {totalCollected.toLocaleString()}
                 </div>
               </div>
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800">
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
                 <div className="text-xs text-slate-400">Pending Fees</div>
                 <div className="text-2xl font-bold text-amber-300 mt-1">
                   PKR {totalPending.toLocaleString()}
@@ -1245,12 +1177,15 @@ export default function CoachingApp() {
         {!isOwner && activeNav === 'alerts' && (
           <div className="space-y-4">
             <h2 className="text-xl font-bold">Alerts & Attendance Warnings</h2>
-            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs space-y-2">
+            <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-2">
               {weakStudents.length === 0 ? (
                 <div className="text-slate-400">No active alerts right now.</div>
               ) : (
                 weakStudents.map((s: any) => (
-                  <div key={s.id} className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25">
+                  <div
+                    key={s.id}
+                    className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25"
+                  >
                     <strong>{s.name}</strong> ({s.batch}) — Absents: {s.absentCount || 0} • Today:{' '}
                     {s.todayAttendance || 'Present'}
                   </div>
@@ -1281,7 +1216,7 @@ export default function CoachingApp() {
                 setStuEmail('');
                 setStuPhone('');
               }}
-              className="grid grid-cols-1 md:grid-cols-7 gap-2.5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800"
+              className="grid grid-cols-1 md:grid-cols-7 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1289,42 +1224,42 @@ export default function CoachingApp() {
                 value={stuName}
                 onChange={(e) => setStuName(e.target.value)}
                 placeholder="Student Name"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={stuFather}
                 onChange={(e) => setStuFather(e.target.value)}
                 placeholder="Father / Guardian"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="email"
                 value={stuEmail}
                 onChange={(e) => setStuEmail(e.target.value)}
                 placeholder="Student Email"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={stuPass}
                 onChange={(e) => setStuPass(e.target.value)}
                 placeholder="Student Pass"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={stuBatch}
                 onChange={(e) => setStuBatch(e.target.value)}
                 placeholder="10th Science"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={stuPhone}
                 onChange={(e) => setStuPhone(e.target.value)}
                 placeholder="Parent Phone"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <button
                 type="submit"
@@ -1374,7 +1309,10 @@ export default function CoachingApp() {
                   className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
                 />
                 <div className="flex gap-2">
-                  <button type="submit" className="px-3 py-2 rounded-xl bg-emerald-600 text-xs font-semibold">
+                  <button
+                    type="submit"
+                    className="px-3 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
+                  >
                     Save
                   </button>
                   <button
@@ -1388,7 +1326,7 @@ export default function CoachingApp() {
               </form>
             )}
 
-            <div className="rounded-2xl bg-slate-950/80 border border-slate-800 overflow-x-auto">
+            <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
@@ -1451,7 +1389,7 @@ export default function CoachingApp() {
                 setBatchTeacher('');
                 setBatchSchedule('');
               }}
-              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800"
+              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1459,41 +1397,49 @@ export default function CoachingApp() {
                 value={batchName}
                 onChange={(e) => setBatchName(e.target.value)}
                 placeholder="Batch Name"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={batchTeacher}
                 onChange={(e) => setBatchTeacher(e.target.value)}
                 placeholder="Teacher Name"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={batchSchedule}
                 onChange={(e) => setBatchSchedule(e.target.value)}
                 placeholder="Mon-Wed-Fri 4PM"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="number"
                 value={batchFee}
                 onChange={(e) => setBatchFee(e.target.value)}
                 placeholder="Monthly Fee"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold"
+              >
                 + Add Batch
               </button>
             </form>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
               {batches.map((b: any) => (
-                <div key={b.id} className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+                <div
+                  key={b.id}
+                  className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-1"
+                >
                   <div className="font-bold text-sm">{b.name}</div>
                   <div className="text-xs text-slate-300">Teacher: {b.teacher || '-'}</div>
                   <div className="text-xs text-slate-400">Schedule: {b.schedule || '-'}</div>
-                  <div className="text-xs text-emerald-400">Fee: PKR {Number(b.fee || 0).toLocaleString()}</div>
+                  <div className="text-xs text-emerald-400">
+                    Fee: PKR {Number(b.fee || 0).toLocaleString()}
+                  </div>
                 </div>
               ))}
             </div>
@@ -1503,7 +1449,7 @@ export default function CoachingApp() {
         {!isOwner && activeNav === 'attendance' && (
           <div className="space-y-4">
             <h2 className="text-xl font-bold">Attendance Marking</h2>
-            <div className="rounded-2xl bg-slate-950/80 border border-slate-800 overflow-x-auto">
+            <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
@@ -1524,7 +1470,10 @@ export default function CoachingApp() {
                       <td className="p-3.5 flex gap-2">
                         <button
                           onClick={() =>
-                            sendCoachingAction('EDIT_STUDENT', { id: s.id, todayAttendance: 'Present' })
+                            sendCoachingAction('EDIT_STUDENT', {
+                              id: s.id,
+                              todayAttendance: 'Present',
+                            })
                           }
                           className="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300"
                         >
@@ -1567,21 +1516,21 @@ export default function CoachingApp() {
                 });
                 setSyllabusTopic('');
               }}
-              className="grid grid-cols-1 md:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800"
+              className="grid grid-cols-1 md:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
                 value={syllabusSubject}
                 onChange={(e) => setSyllabusSubject(e.target.value)}
                 placeholder="Subject"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={syllabusChapter}
                 onChange={(e) => setSyllabusChapter(e.target.value)}
                 placeholder="Chapter"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
@@ -1589,7 +1538,7 @@ export default function CoachingApp() {
                 value={syllabusTopic}
                 onChange={(e) => setSyllabusTopic(e.target.value)}
                 placeholder="Topic Name"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
                 + Add Topic
@@ -1600,15 +1549,18 @@ export default function CoachingApp() {
               {syllabus.map((item: any) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs"
+                  className="flex items-center justify-between p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs"
                 >
                   <div>
-                    <strong>{item.topic}</strong> — <span className="text-slate-400">{item.subject}</span>
+                    <strong>{item.topic}</strong> —{' '}
+                    <span className="text-slate-400">{item.subject}</span>
                   </div>
                   <button
                     onClick={() => sendCoachingAction('TOGGLE_SYLLABUS_TOPIC', { id: item.id })}
                     className={`px-3 py-1 rounded-lg font-medium ${
-                      item.completed ? 'bg-emerald-600/25 text-emerald-300' : 'bg-slate-800 text-slate-300'
+                      item.completed
+                        ? 'bg-emerald-600/25 text-emerald-300'
+                        : 'bg-slate-800 text-slate-300'
                     }`}
                   >
                     {item.completed ? 'Completed' : 'Pending'}
@@ -1635,12 +1587,12 @@ export default function CoachingApp() {
                   status: 'Pending',
                 });
               }}
-              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800"
+              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <select
                 value={feeStudentId}
                 onChange={(e) => setFeeStudentId(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               >
                 <option value="">Select Student</option>
                 {students.map((s: any) => (
@@ -1653,26 +1605,26 @@ export default function CoachingApp() {
                 type="text"
                 value={feeMonth}
                 onChange={(e) => setFeeMonth(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="number"
                 value={feeAmount}
                 onChange={(e) => setFeeAmount(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="date"
                 value={feeDueDate}
                 onChange={(e) => setFeeDueDate(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
                 + Generate Challan
               </button>
             </form>
 
-            <div className="rounded-2xl bg-slate-950/80 border border-slate-800 overflow-x-auto">
+            <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
@@ -1725,7 +1677,7 @@ export default function CoachingApp() {
                 });
                 setTestTitle('');
               }}
-              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800"
+              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1733,28 +1685,28 @@ export default function CoachingApp() {
                 value={testTitle}
                 onChange={(e) => setTestTitle(e.target.value)}
                 placeholder="Test Title"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={testSubject}
                 onChange={(e) => setTestSubject(e.target.value)}
                 placeholder="Subject"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="number"
                 value={obtainedMarks}
                 onChange={(e) => setObtainedMarks(e.target.value)}
                 placeholder="Obtained"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="number"
                 value={totalMarks}
                 onChange={(e) => setTotalMarks(e.target.value)}
                 placeholder="Total"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
                 + Save Result
@@ -1763,7 +1715,10 @@ export default function CoachingApp() {
 
             <div className="space-y-2">
               {tests.map((t: any) => (
-                <div key={t.id} className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs flex justify-between">
+                <div
+                  key={t.id}
+                  className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex justify-between"
+                >
                   <span>
                     <strong>{t.title}</strong> ({t.subject}) — {t.obtainedMarks}/{t.totalMarks}
                   </span>
@@ -1789,14 +1744,14 @@ export default function CoachingApp() {
                 });
                 setDoubtQuestion('');
               }}
-              className="flex flex-col md:flex-row gap-2.5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800"
+              className="flex flex-col md:flex-row gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
                 value={doubtSubject}
                 onChange={(e) => setDoubtSubject(e.target.value)}
                 placeholder="Subject"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
@@ -1804,7 +1759,7 @@ export default function CoachingApp() {
                 value={doubtQuestion}
                 onChange={(e) => setDoubtQuestion(e.target.value)}
                 placeholder="Ask a question or post homework..."
-                className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="flex-1 px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
                 Post
@@ -1813,7 +1768,10 @@ export default function CoachingApp() {
 
             <div className="space-y-2.5">
               {doubts.map((db: any) => (
-                <div key={db.id} className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs space-y-2">
+                <div
+                  key={db.id}
+                  className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-2"
+                >
                   <div>
                     <strong>[{db.subject}]</strong> {db.question}
                   </div>
@@ -1826,7 +1784,7 @@ export default function CoachingApp() {
                         setDoubtReplyText((prev) => ({ ...prev, [db.id]: e.target.value }))
                       }
                       placeholder="Write reply..."
-                      className="flex-1 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs"
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-slate-900/85 border border-slate-700 text-xs"
                     />
                     <button
                       onClick={() =>
@@ -1849,12 +1807,15 @@ export default function CoachingApp() {
         {!isOwner && activeNav === 'weak' && (
           <div className="space-y-3">
             <h2 className="text-xl font-bold">Weak / Absent Students</h2>
-            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs space-y-2">
+            <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-2">
               {weakStudents.length === 0 ? (
                 <div className="text-slate-400">All students have regular attendance.</div>
               ) : (
                 weakStudents.map((s: any) => (
-                  <div key={s.id} className="py-1.5 border-b border-slate-800/60 flex justify-between">
+                  <div
+                    key={s.id}
+                    className="py-1.5 border-b border-slate-800/60 flex justify-between"
+                  >
                     <span>
                       <strong>{s.name}</strong> ({s.batch})
                     </span>
@@ -1883,7 +1844,7 @@ export default function CoachingApp() {
                 setTchSubject('');
                 setTchPhone('');
               }}
-              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800"
+              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1891,28 +1852,28 @@ export default function CoachingApp() {
                 value={tchName}
                 onChange={(e) => setTchName(e.target.value)}
                 placeholder="Teacher Name"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={tchSubject}
                 onChange={(e) => setTchSubject(e.target.value)}
                 placeholder="Subject"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={tchPhone}
                 onChange={(e) => setTchPhone(e.target.value)}
                 placeholder="Phone"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="number"
                 value={tchSalary}
                 onChange={(e) => setTchSalary(e.target.value)}
                 placeholder="Salary"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
                 + Add Teacher
@@ -1921,11 +1882,16 @@ export default function CoachingApp() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
               {teachers.map((t: any) => (
-                <div key={t.id} className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs space-y-1">
+                <div
+                  key={t.id}
+                  className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-1"
+                >
                   <div className="font-bold text-sm">{t.name}</div>
                   <div className="text-slate-300">Subject: {t.subject || '-'}</div>
                   <div className="text-slate-400">Phone: {t.phone || '-'}</div>
-                  <div className="text-emerald-400">Salary: PKR {Number(t.salary || 0).toLocaleString()}</div>
+                  <div className="text-emerald-400">
+                    Salary: PKR {Number(t.salary || 0).toLocaleString()}
+                  </div>
                 </div>
               ))}
             </div>
@@ -1949,7 +1915,7 @@ export default function CoachingApp() {
                 setLeaveTeacherName('');
                 setLeaveReason('');
               }}
-              className="grid grid-cols-1 md:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/80 border border-slate-800"
+              className="grid grid-cols-1 md:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1957,20 +1923,20 @@ export default function CoachingApp() {
                 value={leaveTeacherName}
                 onChange={(e) => setLeaveTeacherName(e.target.value)}
                 placeholder="Teacher Name"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="date"
                 value={leaveDate}
                 onChange={(e) => setLeaveDate(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
                 type="text"
                 value={leaveReason}
                 onChange={(e) => setLeaveReason(e.target.value)}
                 placeholder="Reason"
-                className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
                 Request Leave
@@ -1979,9 +1945,13 @@ export default function CoachingApp() {
 
             <div className="space-y-2">
               {leaves.map((lv: any) => (
-                <div key={lv.id} className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs flex justify-between items-center">
+                <div
+                  key={lv.id}
+                  className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex justify-between items-center"
+                >
                   <div>
-                    <strong>{lv.teacherName}</strong> ({lv.date}) — {lv.reason} • <span>{lv.status}</span>
+                    <strong>{lv.teacherName}</strong> ({lv.date}) — {lv.reason} •{' '}
+                    <span>{lv.status}</span>
                   </div>
                   {lv.status !== 'Approved' && (
                     <button
@@ -2031,7 +2001,7 @@ export default function CoachingApp() {
         {!isOwner && activeNav === 'plan' && (
           <div className="space-y-4">
             <h2 className="text-xl font-bold">Trial / Plan Status</h2>
-            <div className="p-5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3 text-xs">
+            <div className="p-5 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-3 text-xs">
               <div>
                 Current Plan: <strong>{data?.planName || '4-Day Trial'}</strong>
               </div>
@@ -2042,7 +2012,7 @@ export default function CoachingApp() {
                 <select
                   value={selectedPlan}
                   onChange={(e) => setSelectedPlan(e.target.value)}
-                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
                 >
                   <option value="Starter Coaching">Starter Coaching (150)</option>
                   <option value="Pro Coaching">Pro Coaching (300)</option>
@@ -2052,7 +2022,7 @@ export default function CoachingApp() {
                   type="number"
                   value={selectedLimit}
                   onChange={(e) => setSelectedLimit(Number(e.target.value))}
-                  className="w-28 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                  className="w-28 px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
                 />
                 <button
                   onClick={() =>

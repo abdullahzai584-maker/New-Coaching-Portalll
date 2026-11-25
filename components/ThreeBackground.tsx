@@ -1,4 +1,5 @@
 'use client';
+
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 
@@ -10,46 +11,67 @@ export default function ThreeBackground() {
     if (!container) return;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
+    scene.background = new THREE.Color(0x060813);
+
+    const camera = new THREE.PerspectiveCamera(
+      70,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      1000
+    );
     camera.position.z = 12;
 
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // 3D Particle Galaxy + Floating Wireframe Polyhedrons
-    const particlesCount = 450;
+    // 3D Particle Galaxy
+    const particlesCount = 550;
     const positions = new Float32Array(particlesCount * 3);
     for (let i = 0; i < particlesCount * 3; i++) {
-      positions[i] = (Math.random() - 0.5) * 32;
+      positions[i] = (Math.random() - 0.5) * 34;
     }
     const particleGeo = new THREE.BufferGeometry();
     particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const particleMat = new THREE.PointsMaterial({ color: 0x6366f1, size: 0.09, transparent: true, opacity: 0.75 });
+    const particleMat = new THREE.PointsMaterial({
+      color: 0x818cf8,
+      size: 0.14,
+      transparent: true,
+      opacity: 0.85,
+    });
     const particles = new THREE.Points(particleGeo, particleMat);
     scene.add(particles);
 
+    // Floating Wireframe Polyhedrons
     const shapes: THREE.Mesh[] = [];
-    const geos = [new THREE.IcosahedronGeometry(1.1, 0), new THREE.OctahedronGeometry(0.9, 0), new THREE.TorusGeometry(0.8, 0.25, 12, 24)];
-    for (let i = 0; i < 9; i++) {
+    const geos = [
+      new THREE.IcosahedronGeometry(1.15, 0),
+      new THREE.OctahedronGeometry(0.95, 0),
+      new THREE.TorusGeometry(0.85, 0.25, 12, 24),
+    ];
+    for (let i = 0; i < 10; i++) {
       const mat = new THREE.MeshStandardMaterial({
-        color: i % 2 === 0 ? 0x4f46e5 : 0xa855f7,
+        color: i % 2 === 0 ? 0x6366f1 : 0xc084fc,
         wireframe: true,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.55,
       });
       const mesh = new THREE.Mesh(geos[i % geos.length], mat);
-      mesh.position.set((Math.random() - 0.5) * 20, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 6);
+      mesh.position.set(
+        (Math.random() - 0.5) * 20,
+        (Math.random() - 0.5) * 12,
+        (Math.random() - 0.5) * 6
+      );
       scene.add(mesh);
       shapes.push(mesh);
     }
 
-    const light = new THREE.PointLight(0xffffff, 2);
+    const light = new THREE.PointLight(0xffffff, 2.5);
     light.position.set(5, 5, 10);
-    scene.add(light, new THREE.AmbientLight(0xffffff, 0.8));
+    scene.add(light, new THREE.AmbientLight(0xffffff, 1));
 
-    // Smooth Mouse Tracking State
     let mouseX = 0;
     let mouseY = 0;
     const handleMouseMove = (e: MouseEvent) => {
@@ -68,7 +90,7 @@ export default function ThreeBackground() {
     let animId: number;
     const animate = () => {
       animId = requestAnimationFrame(animate);
-      particles.rotation.y += 0.0012;
+      particles.rotation.y += 0.0015;
       particles.rotation.x += (mouseY * 0.2 - particles.rotation.x) * 0.03;
       particles.rotation.y += (mouseX * 0.2 - particles.rotation.y) * 0.03;
 
@@ -77,8 +99,8 @@ export default function ThreeBackground() {
       camera.lookAt(scene.position);
 
       shapes.forEach((s, idx) => {
-        s.rotation.x += 0.006;
-        s.rotation.y += idx % 2 === 0 ? 0.008 : -0.008;
+        s.rotation.x += 0.007;
+        s.rotation.y += idx % 2 === 0 ? 0.009 : -0.009;
       });
       renderer.render(scene, camera);
     };
@@ -95,5 +117,5 @@ export default function ThreeBackground() {
     };
   }, []);
 
-  return <div ref={mountRef} className="fixed inset-0 -z-10 pointer-events-none" />;
+  return <div ref={mountRef} className="fixed inset-0 z-0 pointer-events-none" />;
 }

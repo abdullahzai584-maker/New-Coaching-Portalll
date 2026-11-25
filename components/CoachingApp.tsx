@@ -29,6 +29,7 @@ import {
   XCircle,
   ClipboardList,
   Menu,
+  GraduationCap,
 } from 'lucide-react';
 import ThreeBackground from './ThreeBackground';
 
@@ -41,6 +42,8 @@ interface SessionUser {
   role: Role;
   workspaceId: string;
   isTrial?: boolean;
+  studentId?: string;
+  teacherId?: string;
 }
 
 export default function CoachingApp() {
@@ -93,6 +96,8 @@ export default function CoachingApp() {
   const [tchName, setTchName] = useState('');
   const [tchSubject, setTchSubject] = useState('');
   const [tchPhone, setTchPhone] = useState('');
+  const [tchEmail, setTchEmail] = useState('');
+  const [tchPass, setTchPass] = useState('teacher123');
   const [tchSalary, setTchSalary] = useState('35000');
 
   const [editingTeacher, setEditingTeacher] = useState<any>(null);
@@ -289,7 +294,8 @@ export default function CoachingApp() {
     if (user && checkOwnerRole(user.role)) {
       setOwnerAccount(user);
     }
-    const isClientTrial = client.status === 'Trial' || /trial/i.test(String(client.planName || ''));
+    const isClientTrial =
+      client.status === 'Trial' || /trial/i.test(String(client.planName || ''));
     try {
       const res = await fetch('/api/owner', {
         method: 'POST',
@@ -377,6 +383,10 @@ export default function CoachingApp() {
       if (json.ok && json.data) {
         setData(json.data);
         notify('Saved!');
+        return;
+      }
+      if (!json.ok && json.message) {
+        notify(json.message);
         return;
       }
     } catch {
@@ -726,7 +736,9 @@ export default function CoachingApp() {
               <Sparkles className="w-3.5 h-3.5" /> Our Coaching™ ERP
             </div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Coaching Management Portal</h1>
-            <p className="text-xs text-slate-400">Multi-tenant institute, trial & owner control</p>
+            <p className="text-xs text-slate-400">
+              Owner, Institute Admin, Teacher & Student Portal
+            </p>
           </div>
 
           <div className="grid grid-cols-3 gap-1.5 bg-slate-900/80 p-1 rounded-xl border border-slate-800 text-[11px] sm:text-xs">
@@ -746,7 +758,7 @@ export default function CoachingApp() {
                 loginTab === 'client' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
-              Institute / Staff
+              Institute / Staff / Student
             </button>
             <button
               type="button"
@@ -780,7 +792,11 @@ export default function CoachingApp() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder={loginTab === 'owner' ? 'owner@domain.com' : 'admin@coaching.pk'}
+                    placeholder={
+                      loginTab === 'owner'
+                        ? 'owner@domain.com'
+                        : 'admin / teacher / student email'
+                    }
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/85 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
                   />
                 </div>
@@ -822,6 +838,10 @@ export default function CoachingApp() {
   }
 
   const isOwner = checkOwnerRole(user.role);
+  const isTeacher = user.role === 'Teacher';
+  const isStudent = user.role === 'Student';
+  const isAdminPortal = !isOwner && !isTeacher && !isStudent;
+
   const students = data?.students || [];
   const batches = data?.batches || [];
   const teachers = data?.teachers || [];
@@ -834,9 +854,7 @@ export default function CoachingApp() {
 
   const planLabel = data?.planName || (user.isTrial ? '4-Day Trial' : 'Pro Coaching');
   const isTrialPlan =
-    Boolean(user.isTrial) ||
-    Boolean(data?.isTrial) ||
-    /trial/i.test(String(planLabel));
+    Boolean(user.isTrial) || Boolean(data?.isTrial) || /trial/i.test(String(planLabel));
   const totalTrialDays =
     Number(data?.trialDaysLeft ?? 4) + Number(data?.trialExtraDays ?? 0);
 
@@ -849,6 +867,26 @@ export default function CoachingApp() {
         { id: 'owner_health', label: 'Usage & Health', icon: Activity },
         { id: 'owner_logs', label: 'IP & Activity Logs', icon: ClipboardList },
         { id: 'owner_notices', label: 'Notices & Support', icon: Megaphone },
+      ]
+    : isTeacher
+    ? [
+        { id: 'dashboard', label: 'Teacher Dashboard', icon: LayoutDashboard },
+        { id: 'batches', label: 'My Batches & Timetable', icon: CalendarClock },
+        { id: 'attendance', label: 'Mark Attendance', icon: QrCode },
+        { id: 'syllabus', label: 'Syllabus Tracker', icon: BookOpen },
+        { id: 'exams', label: 'Enter Test Marks', icon: Award },
+        { id: 'doubts', label: 'Student Doubt Box', icon: HelpCircle },
+        { id: 'leaves', label: 'My Leave Requests', icon: CalendarOff },
+      ]
+    : isStudent
+    ? [
+        { id: 'dashboard', label: 'Student Portal', icon: GraduationCap },
+        { id: 'batches', label: 'My Batch & Schedule', icon: CalendarClock },
+        { id: 'attendance', label: 'My Attendance', icon: QrCode },
+        { id: 'syllabus', label: 'Syllabus Progress', icon: BookOpen },
+        { id: 'exams', label: 'My Results & Grades', icon: Award },
+        { id: 'fees', label: 'My Fee Challans', icon: Wallet },
+        { id: 'doubts', label: 'Ask Doubt / Homework', icon: HelpCircle },
       ]
     : [
         { id: 'dashboard', label: 'Dashboard Overview', icon: LayoutDashboard },
@@ -883,6 +921,9 @@ export default function CoachingApp() {
     .filter((c: any) => c.billingStatus === 'Paid')
     .reduce((acc: number, c: any) => acc + Number(c.monthlyFeeAmount || 0), 0);
 
+  const myStudentProfile = students[0] || null;
+  const completedSyllabusCount = syllabus.filter((item: any) => item.completed).length;
+
   return (
     <div className="min-h-screen flex bg-transparent text-slate-100 overflow-x-hidden">
       <ThreeBackground />
@@ -912,6 +953,10 @@ export default function CoachingApp() {
                     ? 'OWNER'
                     : ownerAccount
                     ? 'CLIENT PREVIEW'
+                    : isTeacher
+                    ? 'TEACHER PORTAL'
+                    : isStudent
+                    ? 'STUDENT PORTAL'
                     : user.isTrial
                     ? 'TRIAL ADMIN'
                     : user.role.toUpperCase()}
@@ -1003,7 +1048,7 @@ export default function CoachingApp() {
             </button>
 
             <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
-              {!isOwner && (
+              {isAdminPortal && (
                 <>
                   <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold whitespace-nowrap">
                     {planLabel}
@@ -1013,6 +1058,18 @@ export default function CoachingApp() {
                     Students Usage: <strong>{students.length}</strong> / {data?.studentLimit || 150}
                   </span>
                 </>
+              )}
+              {isTeacher && (
+                <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-semibold">
+                  {data?.instituteName || 'Coaching'} • Teacher Workspace
+                </span>
+              )}
+              {isStudent && (
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold">
+                  {data?.instituteName || 'Coaching'} • Student:{' '}
+                  <strong>{myStudentProfile?.name || user.name}</strong>
+                  {myStudentProfile?.batch ? ` (${myStudentProfile.batch})` : ''}
+                </span>
               )}
               {isOwner && (
                 <span className="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-semibold">
@@ -1024,7 +1081,7 @@ export default function CoachingApp() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {!isOwner && (
+            {isAdminPortal && (
               <button
                 type="button"
                 onClick={() => setActiveNav('plan')}
@@ -1060,7 +1117,13 @@ export default function CoachingApp() {
                 type="text"
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
-                placeholder="Ask for test paper ideas, fee reminder message, or study plan..."
+                placeholder={
+                  isStudent
+                    ? 'Ask study tips, concept explanation, or revision plan...'
+                    : isTeacher
+                    ? 'Ask for test paper ideas, quiz questions, or lesson notes...'
+                    : 'Ask for test paper ideas, fee reminder message, or study plan...'
+                }
                 className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <button
@@ -1561,10 +1624,86 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {/* ================= CLIENT / TRIAL / STAFF / STUDENT VIEWS ================= */}
-        {!isOwner && activeNav === 'dashboard' && (
+        {/* ================= TEACHER DASHBOARD OVERVIEW ================= */}
+        {isTeacher && activeNav === 'dashboard' && (
           <div className="space-y-5">
-            <h2 className="text-lg sm:text-xl font-bold">{data?.instituteName || user.name} — Dashboard</h2>
+            <h2 className="text-lg sm:text-xl font-bold">
+              Welcome, {user.name} — Teacher Dashboard
+            </h2>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                <div className="text-xs text-slate-400">Assigned Batches</div>
+                <div className="text-xl sm:text-2xl font-bold mt-1">{batches.length}</div>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                <div className="text-xs text-slate-400">Students in View</div>
+                <div className="text-xl sm:text-2xl font-bold mt-1">{students.length}</div>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                <div className="text-xs text-slate-400">Syllabus Completed</div>
+                <div className="text-xl sm:text-2xl font-bold text-emerald-400 mt-1">
+                  {completedSyllabusCount} / {syllabus.length}
+                </div>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                <div className="text-xs text-slate-400">Open Doubts</div>
+                <div className="text-xl sm:text-2xl font-bold text-amber-300 mt-1">
+                  {doubts.filter((d: any) => !d.reply).length}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= STUDENT DASHBOARD OVERVIEW ================= */}
+        {isStudent && activeNav === 'dashboard' && (
+          <div className="space-y-5">
+            <h2 className="text-lg sm:text-xl font-bold">
+              Welcome, {myStudentProfile?.name || user.name} — Student Portal
+            </h2>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                <div className="text-xs text-slate-400">My Batch</div>
+                <div className="text-base sm:text-lg font-bold mt-1 truncate">
+                  {myStudentProfile?.batch || 'Not Assigned'}
+                </div>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                <div className="text-xs text-slate-400">Today Attendance</div>
+                <div className="text-lg sm:text-xl font-bold text-emerald-400 mt-1">
+                  {myStudentProfile?.todayAttendance || 'Present'}
+                </div>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                <div className="text-xs text-slate-400">Tests Taken</div>
+                <div className="text-xl sm:text-2xl font-bold mt-1">{tests.length}</div>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                <div className="text-xs text-slate-400">Pending Fee Dues</div>
+                <div className="text-lg sm:text-2xl font-bold text-amber-300 mt-1">
+                  PKR {totalPending.toLocaleString()}
+                </div>
+              </div>
+            </div>
+
+            {myStudentProfile && (
+              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-1.5">
+                <div className="font-bold text-sm text-indigo-300">My Student Profile</div>
+                <div>Name: <strong>{myStudentProfile.name}</strong></div>
+                <div>Father / Guardian: <strong>{myStudentProfile.fatherName || '-'}</strong></div>
+                <div>Parent Phone: <strong>{myStudentProfile.phone || '-'}</strong></div>
+                <div>Absents Count: <strong>{myStudentProfile.absentCount || 0}</strong></div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ================= ADMIN DASHBOARD OVERVIEW ================= */}
+        {isAdminPortal && activeNav === 'dashboard' && (
+          <div className="space-y-5">
+            <h2 className="text-lg sm:text-xl font-bold">
+              {data?.instituteName || user.name} — Dashboard
+            </h2>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
                 <div className="text-xs text-slate-400">Total Students</div>
@@ -1601,7 +1740,8 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'alerts' && (
+        {/* ================= SHARED / ROLE-FILTERED MODULES ================= */}
+        {isAdminPortal && activeNav === 'alerts' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">Alerts & Attendance Warnings</h2>
             <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-2">
@@ -1622,7 +1762,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'students' && (
+        {isAdminPortal && activeNav === 'students' && (
           <div className="space-y-5">
             <h2 className="text-lg sm:text-xl font-bold">Student Admissions & Profiles</h2>
 
@@ -1803,68 +1943,73 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'batches' && (
           <div className="space-y-5">
-            <h2 className="text-lg sm:text-xl font-bold">Batches & Timetable</h2>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!batchName.trim()) return;
-                const chosenTeacher = teachers.find((t: any) => t.id === batchTeacherId);
-                sendCoachingAction('ADD_BATCH', {
-                  name: batchName.trim(),
-                  teacherId: chosenTeacher?.id || '',
-                  teacher: chosenTeacher?.name || '',
-                  schedule: batchSchedule.trim(),
-                  fee: Number(batchFee || 0),
-                });
-                setBatchName('');
-                setBatchTeacherId('');
-                setBatchSchedule('');
-              }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
-            >
-              <input
-                type="text"
-                required
-                value={batchName}
-                onChange={(e) => setBatchName(e.target.value)}
-                placeholder="Batch Name"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <select
-                value={batchTeacherId}
-                onChange={(e) => setBatchTeacherId(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              >
-                <option value="">Select Teacher</option>
-                {teachers.map((t: any) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} {t.subject ? `(${t.subject})` : ''}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                value={batchSchedule}
-                onChange={(e) => setBatchSchedule(e.target.value)}
-                placeholder="Mon-Wed-Fri 4PM"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="number"
-                value={batchFee}
-                onChange={(e) => setBatchFee(e.target.value)}
-                placeholder="Monthly Fee"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold whitespace-nowrap"
-              >
-                + Add Batch
-              </button>
-            </form>
+            <h2 className="text-lg sm:text-xl font-bold">
+              {isStudent ? 'My Batch & Schedule' : isTeacher ? 'My Batches' : 'Batches & Timetable'}
+            </h2>
 
-            {editingBatch && (
+            {isAdminPortal && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!batchName.trim()) return;
+                  const chosenTeacher = teachers.find((t: any) => t.id === batchTeacherId);
+                  sendCoachingAction('ADD_BATCH', {
+                    name: batchName.trim(),
+                    teacherId: chosenTeacher?.id || '',
+                    teacher: chosenTeacher?.name || '',
+                    schedule: batchSchedule.trim(),
+                    fee: Number(batchFee || 0),
+                  });
+                  setBatchName('');
+                  setBatchTeacherId('');
+                  setBatchSchedule('');
+                }}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              >
+                <input
+                  type="text"
+                  required
+                  value={batchName}
+                  onChange={(e) => setBatchName(e.target.value)}
+                  placeholder="Batch Name"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <select
+                  value={batchTeacherId}
+                  onChange={(e) => setBatchTeacherId(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                >
+                  <option value="">Select Teacher</option>
+                  {teachers.map((t: any) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} {t.subject ? `(${t.subject})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={batchSchedule}
+                  onChange={(e) => setBatchSchedule(e.target.value)}
+                  placeholder="Mon-Wed-Fri 4PM"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="number"
+                  value={batchFee}
+                  onChange={(e) => setBatchFee(e.target.value)}
+                  placeholder="Monthly Fee"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold whitespace-nowrap"
+                >
+                  + Add Batch
+                </button>
+              </form>
+            )}
+
+            {isAdminPortal && editingBatch && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1943,27 +2088,31 @@ export default function CoachingApp() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="font-bold text-sm">{b.name}</div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingBatch(b);
-                          setEditBatchName(b.name || '');
-                          setEditBatchTeacherId(matchedTeacher?.id || b.teacherId || '');
-                          setEditBatchSchedule(b.schedule || '');
-                          setEditBatchFee(String(b.fee ?? 5000));
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                      >
-                        <Pencil className="w-3 h-3" /> Edit
-                      </button>
+                      {isAdminPortal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingBatch(b);
+                            setEditBatchName(b.name || '');
+                            setEditBatchTeacherId(matchedTeacher?.id || b.teacherId || '');
+                            setEditBatchSchedule(b.schedule || '');
+                            setEditBatchFee(String(b.fee ?? 5000));
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                        >
+                          <Pencil className="w-3 h-3" /> Edit
+                        </button>
+                      )}
                     </div>
                     <div className="text-xs text-slate-300">
                       Teacher: {matchedTeacher?.name || b.teacher || '-'}
                     </div>
                     <div className="text-xs text-slate-400">Schedule: {b.schedule || '-'}</div>
-                    <div className="text-xs text-emerald-400">
-                      Fee: PKR {Number(b.fee || 0).toLocaleString()}
-                    </div>
+                    {!isStudent && (
+                      <div className="text-xs text-emerald-400">
+                        Fee: PKR {Number(b.fee || 0).toLocaleString()}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1973,7 +2122,9 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'attendance' && (
           <div className="space-y-4">
-            <h2 className="text-lg sm:text-xl font-bold">Attendance Marking</h2>
+            <h2 className="text-lg sm:text-xl font-bold">
+              {isStudent ? 'My Attendance Record' : 'Attendance Marking'}
+            </h2>
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
               <table className="w-full text-left text-xs min-w-[460px]">
                 <thead className="border-b border-slate-800 text-slate-400">
@@ -1982,7 +2133,7 @@ export default function CoachingApp() {
                     <th className="p-3.5">Batch</th>
                     <th className="p-3.5">Today</th>
                     <th className="p-3.5">Absents</th>
-                    <th className="p-3.5">Mark</th>
+                    {!isStudent && <th className="p-3.5">Mark</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
@@ -1992,33 +2143,35 @@ export default function CoachingApp() {
                       <td className="p-3.5">{s.batch || '-'}</td>
                       <td className="p-3.5">{s.todayAttendance || 'Present'}</td>
                       <td className="p-3.5">{s.absentCount || 0}</td>
-                      <td className="p-3.5 flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            sendCoachingAction('EDIT_STUDENT', {
-                              id: s.id,
-                              todayAttendance: 'Present',
-                            })
-                          }
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 whitespace-nowrap"
-                        >
-                          Present
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            sendCoachingAction('EDIT_STUDENT', {
-                              id: s.id,
-                              todayAttendance: 'Absent',
-                              absentCount: Number(s.absentCount || 0) + 1,
-                            })
-                          }
-                          className="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-300 whitespace-nowrap"
-                        >
-                          Absent
-                        </button>
-                      </td>
+                      {!isStudent && (
+                        <td className="p-3.5 flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              sendCoachingAction('EDIT_STUDENT', {
+                                id: s.id,
+                                todayAttendance: 'Present',
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 whitespace-nowrap"
+                          >
+                            Present
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              sendCoachingAction('EDIT_STUDENT', {
+                                id: s.id,
+                                todayAttendance: 'Absent',
+                                absentCount: Number(s.absentCount || 0) + 1,
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-300 whitespace-nowrap"
+                          >
+                            Absent
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -2029,53 +2182,58 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'syllabus' && (
           <div className="space-y-4">
-            <h2 className="text-lg sm:text-xl font-bold">Syllabus Tracker</h2>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!syllabusTopic.trim()) return;
-                sendCoachingAction('ADD_SYLLABUS_TOPIC', {
-                  id: 'syl_' + Date.now(),
-                  subject: syllabusSubject,
-                  chapter: syllabusChapter,
-                  topic: syllabusTopic.trim(),
-                  completed: false,
-                });
-                setSyllabusTopic('');
-              }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
-            >
-              <input
-                type="text"
-                value={syllabusSubject}
-                onChange={(e) => setSyllabusSubject(e.target.value)}
-                placeholder="Subject"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="text"
-                value={syllabusChapter}
-                onChange={(e) => setSyllabusChapter(e.target.value)}
-                placeholder="Chapter"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="text"
-                required
-                value={syllabusTopic}
-                onChange={(e) => setSyllabusTopic(e.target.value)}
-                placeholder="Topic Name"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap"
-              >
-                + Add Topic
-              </button>
-            </form>
+            <h2 className="text-lg sm:text-xl font-bold">
+              {isStudent ? 'Syllabus Progress' : 'Syllabus Tracker'}
+            </h2>
 
-            {editingSyllabus && (
+            {!isStudent && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!syllabusTopic.trim()) return;
+                  sendCoachingAction('ADD_SYLLABUS_TOPIC', {
+                    id: 'syl_' + Date.now(),
+                    subject: syllabusSubject,
+                    chapter: syllabusChapter,
+                    topic: syllabusTopic.trim(),
+                    completed: false,
+                  });
+                  setSyllabusTopic('');
+                }}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              >
+                <input
+                  type="text"
+                  value={syllabusSubject}
+                  onChange={(e) => setSyllabusSubject(e.target.value)}
+                  placeholder="Subject"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  value={syllabusChapter}
+                  onChange={(e) => setSyllabusChapter(e.target.value)}
+                  placeholder="Chapter"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  required
+                  value={syllabusTopic}
+                  onChange={(e) => setSyllabusTopic(e.target.value)}
+                  placeholder="Topic Name"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap"
+                >
+                  + Add Topic
+                </button>
+              </form>
+            )}
+
+            {!isStudent && editingSyllabus && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -2143,29 +2301,43 @@ export default function CoachingApp() {
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingSyllabus(item);
-                        setEditSylSubject(item.subject || '');
-                        setEditSylChapter(item.chapter || '');
-                        setEditSylTopic(item.topic || '');
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <Pencil className="w-3 h-3" /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => sendCoachingAction('TOGGLE_SYLLABUS_TOPIC', { id: item.id })}
-                      className={`px-3 py-1 rounded-lg font-medium whitespace-nowrap ${
-                        item.completed
-                          ? 'bg-emerald-600/25 text-emerald-300'
-                          : 'bg-slate-800 text-slate-300'
-                      }`}
-                    >
-                      {item.completed ? 'Completed' : 'Pending'}
-                    </button>
+                    {!isStudent && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingSyllabus(item);
+                          setEditSylSubject(item.subject || '');
+                          setEditSylChapter(item.chapter || '');
+                          setEditSylTopic(item.topic || '');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <Pencil className="w-3 h-3" /> Edit
+                      </button>
+                    )}
+                    {isStudent ? (
+                      <span
+                        className={`px-3 py-1 rounded-lg font-medium whitespace-nowrap ${
+                          item.completed
+                            ? 'bg-emerald-600/25 text-emerald-300'
+                            : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {item.completed ? 'Completed' : 'Pending'}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => sendCoachingAction('TOGGLE_SYLLABUS_TOPIC', { id: item.id })}
+                        className={`px-3 py-1 rounded-lg font-medium whitespace-nowrap ${
+                          item.completed
+                            ? 'bg-emerald-600/25 text-emerald-300'
+                            : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {item.completed ? 'Completed' : 'Pending'}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -2173,61 +2345,66 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'fees' && (
+        {(isAdminPortal || isStudent) && activeNav === 'fees' && (
           <div className="space-y-5">
-            <h2 className="text-lg sm:text-xl font-bold">Fees & Challans</h2>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const chosenStudent = students.find((s: any) => s.id === feeStudentId);
-                sendCoachingAction('ADD_CHALLAN', {
-                  studentId: chosenStudent?.id || feeStudentId || '',
-                  studentName: chosenStudent?.name || 'General Student',
-                  month: feeMonth,
-                  amount: Number(feeAmount || 0),
-                  dueDate: feeDueDate,
-                  status: 'Pending',
-                });
-              }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
-            >
-              <select
-                value={feeStudentId}
-                onChange={(e) => setFeeStudentId(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+            <h2 className="text-lg sm:text-xl font-bold">
+              {isStudent ? 'My Fee Challans' : 'Fees & Challans'}
+            </h2>
+
+            {isAdminPortal && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const chosenStudent = students.find((s: any) => s.id === feeStudentId);
+                  sendCoachingAction('ADD_CHALLAN', {
+                    studentId: chosenStudent?.id || feeStudentId || '',
+                    studentName: chosenStudent?.name || 'General Student',
+                    month: feeMonth,
+                    amount: Number(feeAmount || 0),
+                    dueDate: feeDueDate,
+                    status: 'Pending',
+                  });
+                }}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
               >
-                <option value="">Select Student</option>
-                {students.map((s: any) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} {s.batch ? `(${s.batch})` : ''}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                value={feeMonth}
-                onChange={(e) => setFeeMonth(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="number"
-                value={feeAmount}
-                onChange={(e) => setFeeAmount(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="date"
-                value={feeDueDate}
-                onChange={(e) => setFeeDueDate(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap"
-              >
-                + Generate Challan
-              </button>
-            </form>
+                <select
+                  value={feeStudentId}
+                  onChange={(e) => setFeeStudentId(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                >
+                  <option value="">Select Student</option>
+                  {students.map((s: any) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} {s.batch ? `(${s.batch})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={feeMonth}
+                  onChange={(e) => setFeeMonth(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="number"
+                  value={feeAmount}
+                  onChange={(e) => setFeeAmount(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="date"
+                  value={feeDueDate}
+                  onChange={(e) => setFeeDueDate(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap"
+                >
+                  + Generate Challan
+                </button>
+              </form>
+            )}
 
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
               <table className="w-full text-left text-xs min-w-[460px]">
@@ -2237,7 +2414,7 @@ export default function CoachingApp() {
                     <th className="p-3.5">Month</th>
                     <th className="p-3.5">Amount</th>
                     <th className="p-3.5">Status</th>
-                    <th className="p-3.5">Action</th>
+                    {isAdminPortal && <th className="p-3.5">Action</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
@@ -2251,17 +2428,19 @@ export default function CoachingApp() {
                         <td className="p-3.5">{c.month}</td>
                         <td className="p-3.5">PKR {Number(c.amount || 0).toLocaleString()}</td>
                         <td className="p-3.5">{c.status}</td>
-                        <td className="p-3.5">
-                          {c.status !== 'Paid' && (
-                            <button
-                              type="button"
-                              onClick={() => sendCoachingAction('MARK_CHALLAN_PAID', { id: c.id })}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600/25 text-emerald-300 whitespace-nowrap"
-                            >
-                              Mark Paid
-                            </button>
-                          )}
-                        </td>
+                        {isAdminPortal && (
+                          <td className="p-3.5">
+                            {c.status !== 'Paid' && (
+                              <button
+                                type="button"
+                                onClick={() => sendCoachingAction('MARK_CHALLAN_PAID', { id: c.id })}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600/25 text-emerald-300 whitespace-nowrap"
+                              >
+                                Mark Paid
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -2273,72 +2452,77 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'exams' && (
           <div className="space-y-4">
-            <h2 className="text-lg sm:text-xl font-bold">Exams & Test Marks</h2>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!testTitle.trim()) return;
-                const chosenStudent = students.find((s: any) => s.id === testStudentId);
-                sendCoachingAction('ADD_TEST', {
-                  title: testTitle.trim(),
-                  subject: testSubject,
-                  studentId: chosenStudent?.id || testStudentId || '',
-                  studentName: chosenStudent?.name || 'Student',
-                  obtainedMarks: Number(obtainedMarks || 0),
-                  totalMarks: Number(totalMarks || 100),
-                });
-                setTestTitle('');
-              }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
-            >
-              <select
-                value={testStudentId}
-                onChange={(e) => setTestStudentId(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+            <h2 className="text-lg sm:text-xl font-bold">
+              {isStudent ? 'My Test Results & Grades' : 'Exams & Test Marks'}
+            </h2>
+
+            {!isStudent && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!testTitle.trim()) return;
+                  const chosenStudent = students.find((s: any) => s.id === testStudentId);
+                  sendCoachingAction('ADD_TEST', {
+                    title: testTitle.trim(),
+                    subject: testSubject,
+                    studentId: chosenStudent?.id || testStudentId || '',
+                    studentName: chosenStudent?.name || 'Student',
+                    obtainedMarks: Number(obtainedMarks || 0),
+                    totalMarks: Number(totalMarks || 100),
+                  });
+                  setTestTitle('');
+                }}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
               >
-                <option value="">Select Student</option>
-                {students.map((s: any) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} {s.batch ? `(${s.batch})` : ''}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                required
-                value={testTitle}
-                onChange={(e) => setTestTitle(e.target.value)}
-                placeholder="Test Title"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="text"
-                value={testSubject}
-                onChange={(e) => setTestSubject(e.target.value)}
-                placeholder="Subject"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="number"
-                value={obtainedMarks}
-                onChange={(e) => setObtainedMarks(e.target.value)}
-                placeholder="Obtained"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="number"
-                value={totalMarks}
-                onChange={(e) => setTotalMarks(e.target.value)}
-                placeholder="Total"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap"
-              >
-                + Save Result
-              </button>
-            </form>
+                <select
+                  value={testStudentId}
+                  onChange={(e) => setTestStudentId(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                >
+                  <option value="">Select Student</option>
+                  {students.map((s: any) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} {s.batch ? `(${s.batch})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  required
+                  value={testTitle}
+                  onChange={(e) => setTestTitle(e.target.value)}
+                  placeholder="Test Title"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  value={testSubject}
+                  onChange={(e) => setTestSubject(e.target.value)}
+                  placeholder="Subject"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="number"
+                  value={obtainedMarks}
+                  onChange={(e) => setObtainedMarks(e.target.value)}
+                  placeholder="Obtained"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="number"
+                  value={totalMarks}
+                  onChange={(e) => setTotalMarks(e.target.value)}
+                  placeholder="Total"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap"
+                >
+                  + Save Result
+                </button>
+              </form>
+            )}
 
             <div className="space-y-2">
               {tests.map((t: any) => {
@@ -2365,44 +2549,47 @@ export default function CoachingApp() {
         {!isOwner && activeNav === 'doubts' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">Homework & Doubt Box</h2>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!doubtQuestion.trim()) return;
-                sendCoachingAction('ADD_DOUBT', {
-                  id: 'dbt_' + Date.now(),
-                  subject: doubtSubject,
-                  question: doubtQuestion.trim(),
-                  reply: '',
-                });
-                setDoubtQuestion('');
-              }}
-              className="flex flex-col sm:flex-row gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
-            >
-              <input
-                type="text"
-                value={doubtSubject}
-                onChange={(e) => setDoubtSubject(e.target.value)}
-                placeholder="Subject"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="text"
-                required
-                value={doubtQuestion}
-                onChange={(e) => setDoubtQuestion(e.target.value)}
-                placeholder="Ask a question or post homework..."
-                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap shrink-0"
-              >
-                Post
-              </button>
-            </form>
 
-            {editingDoubt && (
+            {!isTeacher && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!doubtQuestion.trim()) return;
+                  sendCoachingAction('ADD_DOUBT', {
+                    id: 'dbt_' + Date.now(),
+                    subject: doubtSubject,
+                    question: doubtQuestion.trim(),
+                    reply: '',
+                  });
+                  setDoubtQuestion('');
+                }}
+                className="flex flex-col sm:flex-row gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              >
+                <input
+                  type="text"
+                  value={doubtSubject}
+                  onChange={(e) => setDoubtSubject(e.target.value)}
+                  placeholder="Subject"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  required
+                  value={doubtQuestion}
+                  onChange={(e) => setDoubtQuestion(e.target.value)}
+                  placeholder="Ask a question or post homework..."
+                  className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap shrink-0"
+                >
+                  Post
+                </button>
+              </form>
+            )}
+
+            {!isTeacher && editingDoubt && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -2458,49 +2645,53 @@ export default function CoachingApp() {
                     <div>
                       <strong>[{db.subject}]</strong> {db.question}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingDoubt(db);
-                        setEditDbtSubject(db.subject || '');
-                        setEditDbtQuestion(db.question || '');
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                    >
-                      <Pencil className="w-3 h-3" /> Edit
-                    </button>
+                    {!isTeacher && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingDoubt(db);
+                          setEditDbtSubject(db.subject || '');
+                          setEditDbtQuestion(db.question || '');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                      >
+                        <Pencil className="w-3 h-3" /> Edit
+                      </button>
+                    )}
                   </div>
                   {db.reply && <div className="text-emerald-300">Reply: {db.reply}</div>}
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={doubtReplyText[db.id] || ''}
-                      onChange={(e) =>
-                        setDoubtReplyText((prev) => ({ ...prev, [db.id]: e.target.value }))
-                      }
-                      placeholder="Write reply..."
-                      className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-900/85 border border-slate-700 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        sendCoachingAction('REPLY_DOUBT', {
-                          id: db.id,
-                          reply: doubtReplyText[db.id] || '',
-                        })
-                      }
-                      className="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold whitespace-nowrap shrink-0"
-                    >
-                      Reply
-                    </button>
-                  </div>
+                  {!isStudent && (
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={doubtReplyText[db.id] || ''}
+                        onChange={(e) =>
+                          setDoubtReplyText((prev) => ({ ...prev, [db.id]: e.target.value }))
+                        }
+                        placeholder="Write reply..."
+                        className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-900/85 border border-slate-700 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendCoachingAction('REPLY_DOUBT', {
+                            id: db.id,
+                            reply: doubtReplyText[db.id] || '',
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold whitespace-nowrap shrink-0"
+                      >
+                        Reply
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           </div>
         )}
 
-        {!isOwner && activeNav === 'weak' && (
+        {isAdminPortal && activeNav === 'weak' && (
           <div className="space-y-3">
             <h2 className="text-lg sm:text-xl font-bold">Weak / Absent Students</h2>
             <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-2">
@@ -2525,7 +2716,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'teachers' && (
+        {isAdminPortal && activeNav === 'teachers' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">Teachers & Staff</h2>
             <form
@@ -2536,13 +2727,16 @@ export default function CoachingApp() {
                   name: tchName.trim(),
                   subject: tchSubject.trim(),
                   phone: tchPhone.trim(),
+                  email: tchEmail.trim(),
+                  password: tchPass,
                   salary: Number(tchSalary || 0),
                 });
                 setTchName('');
                 setTchSubject('');
                 setTchPhone('');
+                setTchEmail('');
               }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -2564,6 +2758,20 @@ export default function CoachingApp() {
                 value={tchPhone}
                 onChange={(e) => setTchPhone(e.target.value)}
                 placeholder="Phone"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+              />
+              <input
+                type="email"
+                value={tchEmail}
+                onChange={(e) => setTchEmail(e.target.value)}
+                placeholder="Teacher Email"
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+              />
+              <input
+                type="text"
+                value={tchPass}
+                onChange={(e) => setTchPass(e.target.value)}
+                placeholder="Teacher Pass"
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
@@ -2667,6 +2875,7 @@ export default function CoachingApp() {
                   </div>
                   <div className="text-slate-300">Subject: {t.subject || '-'}</div>
                   <div className="text-slate-400">Phone: {t.phone || '-'}</div>
+                  {t.email && <div className="text-slate-400">Login: {t.email}</div>}
                   <div className="text-emerald-400">
                     Salary: PKR {Number(t.salary || 0).toLocaleString()}
                   </div>
@@ -2676,18 +2885,19 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'leaves' && (
+        {(isAdminPortal || isTeacher) && activeNav === 'leaves' && (
           <div className="space-y-4">
-            <h2 className="text-lg sm:text-xl font-bold">Teacher Leave Requests</h2>
+            <h2 className="text-lg sm:text-xl font-bold">
+              {isTeacher ? 'My Leave Requests' : 'Teacher Leave Requests'}
+            </h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!leaveTeacherId) return;
                 const chosenTeacher = teachers.find((t: any) => t.id === leaveTeacherId);
                 sendCoachingAction('REQUEST_TEACHER_LEAVE', {
                   id: 'lv_' + Date.now(),
-                  teacherId: chosenTeacher?.id || leaveTeacherId,
-                  teacherName: chosenTeacher?.name || 'Teacher',
+                  teacherId: chosenTeacher?.id || user.teacherId || leaveTeacherId || '',
+                  teacherName: chosenTeacher?.name || user.name || 'Teacher',
                   date: leaveDate,
                   reason: leaveReason.trim(),
                   status: 'Pending',
@@ -2697,19 +2907,21 @@ export default function CoachingApp() {
               }}
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
-              <select
-                required
-                value={leaveTeacherId}
-                onChange={(e) => setLeaveTeacherId(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              >
-                <option value="">Select Teacher</option>
-                {teachers.map((t: any) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} {t.subject ? `(${t.subject})` : ''}
-                  </option>
-                ))}
-              </select>
+              {isAdminPortal && (
+                <select
+                  required
+                  value={leaveTeacherId}
+                  onChange={(e) => setLeaveTeacherId(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                >
+                  <option value="">Select Teacher</option>
+                  {teachers.map((t: any) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} {t.subject ? `(${t.subject})` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
               <input
                 type="date"
                 value={leaveDate}
@@ -2743,7 +2955,7 @@ export default function CoachingApp() {
                       <strong>{matchedTeacher?.name || lv.teacherName || 'Teacher'}</strong> ({lv.date}) —{' '}
                       {lv.reason} • <span>{lv.status}</span>
                     </div>
-                    {lv.status !== 'Approved' && (
+                    {isAdminPortal && lv.status !== 'Approved' && (
                       <button
                         type="button"
                         onClick={() => sendCoachingAction('APPROVE_LEAVE', { id: lv.id })}
@@ -2759,7 +2971,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'reports' && (
+        {isAdminPortal && activeNav === 'reports' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">Reports & Export</h2>
             <div className="flex flex-wrap gap-3">
@@ -2792,7 +3004,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'plan' && (
+        {isAdminPortal && activeNav === 'plan' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">Trial / Plan Status</h2>
             <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-3 text-xs">

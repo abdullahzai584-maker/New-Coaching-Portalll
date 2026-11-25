@@ -18,6 +18,61 @@ function verifySession(token: string | undefined, secret: string) {
   }
 }
 
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTemporaryOverload(status: number, errMsg: string) {
+  const lower = errMsg.toLowerCase();
+  return (
+    status === 429 ||
+    status === 503 ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('unavailable') ||
+    lower.includes('quota')
+  );
+}
+
+async function callGeminiModel(model: string, apiKey: string, promptText: string) {
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(12000),
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: promptText }],
+          },
+        ],
+      }),
+    }
+  );
+
+  const data = await response.json().catch(() => ({}));
+  const errMsg = String(data?.error?.message || `Gemini API error (${response.status})`);
+  return { ok: response.ok, status: response.status, data, errMsg };
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -46,9 +101,16 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const modelName = String(process.env.GEMINI_MODEL || 'gemini-3.8-flash')
+    const primaryModel = String(process.env.GEMINI_MODEL || 'gemini-3.8-flash')
       .trim()
       .replace(/^models\//, '');
+
+    const extraModels = String(process.env.GEMINI_FALLBACK_MODELS || '')
+      .split(',')
+      .map((m) => m.trim().replace(/^models\//, ''))
+      .filter(Boolean);
+
+    const modelsToTry = Array.from(new Set([primaryModel, ...extraModels]));
 
     const secret = process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
     const session = verifySession(req.cookies.get('oc_session')?.value, secret);
@@ -59,8 +121,12 @@ export async function POST(req: NextRequest) {
 
     if (workspaceId) {
       try {
-        await connectDB();
-        const ws = await CoachingData.findOne({ workspaceId }).lean();
+        await withTimeout(connectDB(), 4000, 'DB connection');
+        const ws = await withTimeout(
+          CoachingData.findOne({ workspaceId }).lean(),
+          4000,
+          'Workspace query'
+        );
         if (ws) {
           const students = Array.isArray((ws as any).students) ? (ws as any).students : [];
           const batches = Array.isArray((ws as any).batches) ? (ws as any).batches : [];
@@ -99,48 +165,51 @@ export async function POST(req: NextRequest) {
       'If the user writes in Roman Urdu/Hinglish, reply naturally in clear Hinglish; if in English, reply in English.',
     ].join(' ');
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        modelName
-      )}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: `${systemInstruction}\nUser Role: ${role}\n${contextSummary}\nUser Prompt: ${cleanPrompt}`,
-                },
-              ],
-            },
-          ],
-        }),
+    const fullPrompt = `${systemInstruction}\nUser Role: ${role}\n${contextSummary}\nUser Prompt: ${cleanPrompt}`;
+
+    let lastError = 'No response received from AI.';
+
+    for (const model of modelsToTry) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const res = await callGeminiModel(model, apiKey, fullPrompt);
+
+        if (res.ok) {
+          const replyText =
+            res.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
+            'No response received from AI.';
+          return NextResponse.json({ ok: true, reply: replyText });
+        }
+
+        lastError = res.errMsg;
+
+        if (!isTemporaryOverload(res.status, res.errMsg)) {
+          return NextResponse.json({
+            ok: true,
+            reply: `AI Error: ${res.errMsg}`,
+          });
+        }
+
+        if (attempt === 0) {
+          await sleep(700);
+        }
       }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      const apiErrMsg = data?.error?.message || `Gemini API error (${response.status})`;
-      return NextResponse.json({
-        ok: true,
-        reply: `AI Error: ${apiErrMsg}`,
-      });
     }
 
-    const replyText =
-      data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
-      'No response received from AI.';
-
-    return NextResponse.json({ ok: true, reply: replyText });
+    return NextResponse.json({
+      ok: true,
+      reply: `AI Error: ${lastError}`,
+    });
   } catch (error: any) {
     console.error('AI_ROUTE_ERROR:', error);
-    return NextResponse.json(
-      { ok: false, reply: 'AI Assistant is currently unavailable.' },
-      { status: 500 }
-    );
+    const isTimeout =
+      error?.name === 'TimeoutError' ||
+      error?.name === 'AbortError' ||
+      String(error?.message || '').toLowerCase().includes('timeout');
+    return NextResponse.json({
+      ok: true,
+      reply: isTimeout
+        ? 'AI Error: Request timed out. Please try again.'
+        : 'AI Error: AI Assistant is currently unavailable.',
+    });
   }
 }

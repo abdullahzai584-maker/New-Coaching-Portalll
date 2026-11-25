@@ -26,6 +26,7 @@ import {
   CalendarOff,
   XCircle,
   ClipboardList,
+  Menu,
 } from 'lucide-react';
 import ThreeBackground from './ThreeBackground';
 
@@ -48,6 +49,7 @@ export default function CoachingApp() {
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [authLoading, setAuthLoading] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [loginTab, setLoginTab] = useState<'client' | 'trial' | 'owner'>('trial');
   const [email, setEmail] = useState('');
@@ -203,6 +205,7 @@ export default function CoachingApp() {
       setUser(json.user);
       setData(json.data);
       setAnnouncements(json.announcements || []);
+      setMobileMenuOpen(false);
       if (checkOwnerRole(json.user.role)) {
         setActiveNav('owner_clients');
         await loadOwnerData();
@@ -228,6 +231,7 @@ export default function CoachingApp() {
     setOwnerSys(null);
     setEmail('');
     setPassword('');
+    setMobileMenuOpen(false);
     notify('Logged out');
   };
 
@@ -516,20 +520,20 @@ export default function CoachingApp() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-transparent text-white p-4">
         <ThreeBackground />
-        <div className="relative z-10 w-full max-w-md rounded-2xl bg-slate-950/75 border border-slate-800/80 p-6 backdrop-blur-md shadow-2xl space-y-5">
+        <div className="relative z-10 w-full max-w-md rounded-2xl bg-slate-950/75 border border-slate-800/80 p-5 sm:p-6 backdrop-blur-md shadow-2xl space-y-5">
           <div className="text-center space-y-1">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs">
               <Sparkles className="w-3.5 h-3.5" /> Our Coaching™ ERP
             </div>
-            <h1 className="text-2xl font-bold tracking-tight">Coaching Management Portal</h1>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Coaching Management Portal</h1>
             <p className="text-xs text-slate-400">Multi-tenant institute, trial & owner control</p>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 bg-slate-900/80 p-1 rounded-xl border border-slate-800 text-xs">
+          <div className="grid grid-cols-3 gap-1.5 bg-slate-900/80 p-1 rounded-xl border border-slate-800 text-[11px] sm:text-xs">
             <button
               type="button"
               onClick={() => setLoginTab('trial')}
-              className={`py-2 rounded-lg font-medium transition ${
+              className={`py-2 px-1 rounded-lg font-medium transition truncate ${
                 loginTab === 'trial' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -538,7 +542,7 @@ export default function CoachingApp() {
             <button
               type="button"
               onClick={() => setLoginTab('client')}
-              className={`py-2 rounded-lg font-medium transition ${
+              className={`py-2 px-1 rounded-lg font-medium transition truncate ${
                 loginTab === 'client' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -547,7 +551,7 @@ export default function CoachingApp() {
             <button
               type="button"
               onClick={() => setLoginTab('owner')}
-              className={`py-2 rounded-lg font-medium transition ${
+              className={`py-2 px-1 rounded-lg font-medium transition truncate ${
                 loginTab === 'owner' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -672,32 +676,58 @@ export default function CoachingApp() {
     .reduce((acc: number, c: any) => acc + Number(c.monthlyFeeAmount || 0), 0);
 
   return (
-    <div className="min-h-screen flex bg-transparent text-slate-100">
+    <div className="min-h-screen flex bg-transparent text-slate-100 overflow-x-hidden">
       <ThreeBackground />
 
+      {/* Mobile Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-xs md:hidden"
+        />
+      )}
+
       {/* Sidebar */}
-      <aside className="relative z-10 w-64 shrink-0 bg-slate-950/75 border-r border-slate-800/80 backdrop-blur-md flex flex-col justify-between p-4">
-        <div className="space-y-5">
-          <div className="flex items-center gap-3 px-2 py-1">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm font-bold truncate">{user.name}</div>
-              <div className="text-[10px] uppercase tracking-wider text-indigo-400 font-semibold">
-                {isOwner ? 'OWNER' : user.isTrial ? 'TRIAL ADMIN' : user.role.toUpperCase()}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 w-64 shrink-0 bg-slate-950/90 border-r border-slate-800/80 backdrop-blur-md flex flex-col justify-between p-4 transition-transform duration-200 md:static md:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="space-y-5 min-h-0 flex-1 flex flex-col">
+          <div className="flex items-center justify-between gap-2 px-2 py-1">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-bold truncate">{user.name}</div>
+                <div className="text-[10px] uppercase tracking-wider text-indigo-400 font-semibold truncate">
+                  {isOwner ? 'OWNER' : user.isTrial ? 'TRIAL ADMIN' : user.role.toUpperCase()}
+                </div>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="md:hidden text-slate-400 hover:text-white p-1"
+              aria-label="Close menu"
+            >
+              <XCircle className="w-5 h-5" />
+            </button>
           </div>
 
-          <nav className="space-y-1 max-h-[68vh] overflow-y-auto pr-1">
+          <nav className="space-y-1 flex-1 overflow-y-auto pr-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeNav === item.id;
               return (
                 <button
                   key={item.id}
-                  onClick={() => setActiveNav(item.id)}
+                  type="button"
+                  onClick={() => {
+                    setActiveNav(item.id);
+                    setMobileMenuOpen(false);
+                  }}
                   className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition ${
                     active
                       ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
@@ -714,54 +744,71 @@ export default function CoachingApp() {
 
         <div className="space-y-2 pt-3 border-t border-slate-800/80">
           <button
-            onClick={() => setAiOpen((v) => !v)}
-            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition"
+            type="button"
+            onClick={() => {
+              setAiOpen((v) => !v);
+              setMobileMenuOpen(false);
+            }}
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition whitespace-nowrap"
           >
-            <Bot className="w-4 h-4" /> AI Assistant
+            <Bot className="w-4 h-4 shrink-0" /> <span>AI Assistant</span>
           </button>
           <button
+            type="button"
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-slate-900/85 hover:bg-red-500/20 border border-slate-800 hover:border-red-500/40 text-slate-300 hover:text-red-300 text-xs font-medium transition"
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-slate-900/85 hover:bg-red-500/20 border border-slate-800 hover:border-red-500/40 text-slate-300 hover:text-red-300 text-xs font-medium transition whitespace-nowrap"
           >
-            <LogOut className="w-4 h-4" /> Logout
+            <LogOut className="w-4 h-4 shrink-0" /> <span>Logout</span>
           </button>
         </div>
       </aside>
 
       {/* Main Content */}
-      <main className="relative z-10 flex-1 p-6 overflow-y-auto space-y-6">
+      <main className="relative z-10 flex-1 min-w-0 p-4 md:p-6 overflow-y-auto overflow-x-hidden space-y-5">
         {/* Top Banner */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-950/70 border border-slate-800/80 px-5 py-3.5 backdrop-blur-md">
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            {!isOwner && (
-              <>
-                <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold">
-                  {data?.planName || '4-Day Trial'} ({4 + Number(data?.trialExtraDays || 0)} Days)
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-950/75 border border-slate-800/80 px-3.5 sm:px-5 py-3 backdrop-blur-md">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="md:hidden p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:text-white shrink-0"
+              aria-label="Open menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+              {!isOwner && (
+                <>
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold whitespace-nowrap">
+                    {data?.planName || '4-Day Trial'} ({4 + Number(data?.trialExtraDays || 0)} Days)
+                  </span>
+                  <span className="text-slate-300 whitespace-nowrap">
+                    Students Usage: <strong>{students.length}</strong> / {data?.studentLimit || 150}
+                  </span>
+                </>
+              )}
+              {isOwner && (
+                <span className="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-semibold">
+                  Owner • Clients: <strong>{clients.length}</strong> • Workspaces:{' '}
+                  <strong>{workspacesCount}</strong>
                 </span>
-                <span className="text-slate-300">
-                  Students Usage: <strong>{students.length}</strong> / {data?.studentLimit || 150}
-                </span>
-              </>
-            )}
-            {isOwner && (
-              <span className="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-semibold">
-                Platform Owner Console • Total Clients: <strong>{clients.length}</strong> • Workspaces:{' '}
-                <strong>{workspacesCount}</strong>
-              </span>
-            )}
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {!isOwner && (
               <button
+                type="button"
                 onClick={() => setActiveNav('plan')}
-                className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold transition"
+                className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold transition whitespace-nowrap shrink-0"
               >
                 Upgrade / Plan Status
               </button>
             )}
             {toast && (
-              <div className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-medium">
+              <div className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-medium whitespace-nowrap">
                 {toast}
               </div>
             )}
@@ -770,27 +817,31 @@ export default function CoachingApp() {
 
         {/* AI Assistant Drawer */}
         {aiOpen && (
-          <div className="rounded-2xl bg-slate-950/80 border border-amber-500/30 p-5 backdrop-blur-md space-y-3">
+          <div className="rounded-2xl bg-slate-950/85 border border-amber-500/30 p-4 sm:p-5 backdrop-blur-md space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-amber-300">
-                <Bot className="w-4 h-4" /> Coaching ERP AI Assistant
+                <Bot className="w-4 h-4 shrink-0" /> Coaching ERP AI Assistant
               </div>
-              <button onClick={() => setAiOpen(false)} className="text-slate-400 hover:text-white">
+              <button
+                type="button"
+                onClick={() => setAiOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
                 <XCircle className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={askAiAssistant} className="flex gap-2">
+            <form onSubmit={askAiAssistant} className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
                 placeholder="Ask for test paper ideas, fee reminder message, or study plan..."
-                className="flex-1 px-3.5 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <button
                 type="submit"
                 disabled={aiLoading}
-                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs"
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs whitespace-nowrap shrink-0"
               >
                 {aiLoading ? 'Thinking...' : 'Ask'}
               </button>
@@ -806,7 +857,7 @@ export default function CoachingApp() {
         {/* ================= OWNER VIEWS ================= */}
         {isOwner && activeNav === 'owner_clients' && (
           <div className="space-y-5">
-            <h2 className="text-xl font-bold">Platform Owner — All Clients / Tenants List</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Platform Owner — All Clients / Tenants List</h2>
 
             <form
               onSubmit={(e) => {
@@ -826,7 +877,7 @@ export default function CoachingApp() {
                 setNewOwnerEmail('');
                 setNewOwnerPhone('');
               }}
-              className="grid grid-cols-1 md:grid-cols-6 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -868,14 +919,14 @@ export default function CoachingApp() {
               </select>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold"
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold whitespace-nowrap"
               >
                 + Create Client
               </button>
             </form>
 
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs min-w-[540px]">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
                     <th className="p-3.5">Institute</th>
@@ -909,21 +960,23 @@ export default function CoachingApp() {
                         </td>
                         <td className="p-3.5 flex flex-wrap gap-1.5">
                           <button
+                            type="button"
                             onClick={() =>
                               sendOwnerAction('SET_CLIENT_STATUS', {
                                 clientId: c.clientId,
                                 status: c.status === 'Active' ? 'Suspended' : 'Active',
                               })
                             }
-                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700"
+                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 whitespace-nowrap"
                           >
                             {c.status === 'Active' ? 'Suspend' : 'Activate'}
                           </button>
                           <button
+                            type="button"
                             onClick={() =>
                               sendOwnerAction('EXTEND_CLIENT_TRIAL', { clientId: c.clientId, days: 4 })
                             }
-                            className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                            className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 whitespace-nowrap"
                           >
                             +4 Trial Days
                           </button>
@@ -939,7 +992,7 @@ export default function CoachingApp() {
 
         {isOwner && activeNav === 'owner_trial' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Trial & Kill-Switch Controls</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Trial & Kill-Switch Controls</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-3">
                 <div className="text-xs text-slate-400">Global Trial Status</div>
@@ -947,8 +1000,9 @@ export default function CoachingApp() {
                   {ownerSys?.trialKilled ? 'Trial Disabled (Killed)' : 'Trial Active'}
                 </div>
                 <button
+                  type="button"
                   onClick={() => sendOwnerAction('TOGGLE_TRIAL_KILL')}
-                  className="px-3.5 py-2 rounded-xl bg-red-600/80 hover:bg-red-600 text-xs font-semibold"
+                  className="px-3.5 py-2 rounded-xl bg-red-600/80 hover:bg-red-600 text-xs font-semibold whitespace-nowrap"
                 >
                   {ownerSys?.trialKilled ? 'Re-enable Free Trial' : 'Kill Free Trial'}
                 </button>
@@ -965,8 +1019,9 @@ export default function CoachingApp() {
                     className="w-20 px-2.5 py-1.5 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
                   />
                   <button
+                    type="button"
                     onClick={() => sendOwnerAction('EXTEND_GLOBAL_TRIAL', { days: extraTrialDays })}
-                    className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold"
+                    className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold whitespace-nowrap"
                   >
                     Add Days
                   </button>
@@ -979,8 +1034,9 @@ export default function CoachingApp() {
                   {(ownerSys?.trialIpRegistry || []).length} Tracked IPs
                 </div>
                 <button
+                  type="button"
                   onClick={() => sendOwnerAction('RESET_TRIAL_IPS')}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold"
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold whitespace-nowrap"
                 >
                   Reset Trial IPs
                 </button>
@@ -991,7 +1047,7 @@ export default function CoachingApp() {
 
         {isOwner && activeNav === 'owner_billing' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Billing & Revenue</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Billing & Revenue</h2>
             <div className="p-5 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
               <div className="text-xs text-slate-400">Paid Monthly Subscriptions</div>
               <div className="text-2xl font-bold text-emerald-400 mt-1">
@@ -999,7 +1055,7 @@ export default function CoachingApp() {
               </div>
             </div>
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs min-w-[440px]">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
                     <th className="p-3.5">Institute</th>
@@ -1016,10 +1072,11 @@ export default function CoachingApp() {
                       <td className="p-3.5">{c.billingStatus || 'Paid'}</td>
                       <td className="p-3.5">
                         <button
+                          type="button"
                           onClick={() =>
                             sendOwnerAction('TOGGLE_BILLING_STATUS', { clientId: c.clientId })
                           }
-                          className="px-3 py-1 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-300"
+                          className="px-3 py-1 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-300 whitespace-nowrap"
                         >
                           Toggle Paid/Unpaid
                         </button>
@@ -1034,7 +1091,7 @@ export default function CoachingApp() {
 
         {isOwner && activeNav === 'owner_plans' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Plan & Student Limits</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Plan & Student Limits</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {[
                 { name: 'Starter Coaching', limit: 150, price: 'PKR 8,000/mo' },
@@ -1073,7 +1130,7 @@ export default function CoachingApp() {
 
         {isOwner && activeNav === 'owner_logs' && (
           <div className="space-y-3">
-            <h2 className="text-xl font-bold">IP & Activity Logs</h2>
+            <h2 className="text-lg sm:text-xl font-bold">IP & Activity Logs</h2>
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md p-4 space-y-2 text-xs">
               {(ownerSys?.activityLogs || []).length === 0 ? (
                 <div className="text-slate-400">No activity logs recorded yet.</div>
@@ -1098,7 +1155,7 @@ export default function CoachingApp() {
 
         {isOwner && activeNav === 'owner_notices' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Platform Announcements</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Platform Announcements</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1126,7 +1183,7 @@ export default function CoachingApp() {
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold"
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold whitespace-nowrap"
               >
                 Publish Notice
               </button>
@@ -1137,25 +1194,25 @@ export default function CoachingApp() {
         {/* ================= CLIENT / TRIAL / STAFF / STUDENT VIEWS ================= */}
         {!isOwner && activeNav === 'dashboard' && (
           <div className="space-y-5">
-            <h2 className="text-xl font-bold">{data?.instituteName || user.name} — Dashboard</h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <h2 className="text-lg sm:text-xl font-bold">{data?.instituteName || user.name} — Dashboard</h2>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
                 <div className="text-xs text-slate-400">Total Students</div>
-                <div className="text-2xl font-bold mt-1">{students.length}</div>
+                <div className="text-xl sm:text-2xl font-bold mt-1">{students.length}</div>
               </div>
               <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
                 <div className="text-xs text-slate-400">Batches</div>
-                <div className="text-2xl font-bold mt-1">{batches.length}</div>
+                <div className="text-xl sm:text-2xl font-bold mt-1">{batches.length}</div>
               </div>
               <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
                 <div className="text-xs text-slate-400">Fees Collected</div>
-                <div className="text-2xl font-bold text-emerald-400 mt-1">
+                <div className="text-lg sm:text-2xl font-bold text-emerald-400 mt-1">
                   PKR {totalCollected.toLocaleString()}
                 </div>
               </div>
               <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
                 <div className="text-xs text-slate-400">Pending Fees</div>
-                <div className="text-2xl font-bold text-amber-300 mt-1">
+                <div className="text-lg sm:text-2xl font-bold text-amber-300 mt-1">
                   PKR {totalPending.toLocaleString()}
                 </div>
               </div>
@@ -1176,7 +1233,7 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'alerts' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Alerts & Attendance Warnings</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Alerts & Attendance Warnings</h2>
             <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-2">
               {weakStudents.length === 0 ? (
                 <div className="text-slate-400">No active alerts right now.</div>
@@ -1197,7 +1254,7 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'students' && (
           <div className="space-y-5">
-            <h2 className="text-xl font-bold">Student Admissions & Profiles</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Student Admissions & Profiles</h2>
 
             <form
               onSubmit={(e) => {
@@ -1216,7 +1273,7 @@ export default function CoachingApp() {
                 setStuEmail('');
                 setStuPhone('');
               }}
-              className="grid grid-cols-1 md:grid-cols-7 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1263,7 +1320,7 @@ export default function CoachingApp() {
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold"
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold whitespace-nowrap"
               >
                 + Admit
               </button>
@@ -1282,7 +1339,7 @@ export default function CoachingApp() {
                   });
                   setEditingStudent(null);
                 }}
-                className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/40"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/40"
               >
                 <input
                   type="text"
@@ -1311,14 +1368,14 @@ export default function CoachingApp() {
                 <div className="flex gap-2">
                   <button
                     type="submit"
-                    className="px-3 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
+                    className="px-3 py-2 rounded-xl bg-emerald-600 text-xs font-semibold whitespace-nowrap"
                   >
                     Save
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingStudent(null)}
-                    className="px-3 py-2 rounded-xl bg-slate-800 text-xs"
+                    className="px-3 py-2 rounded-xl bg-slate-800 text-xs whitespace-nowrap"
                   >
                     Cancel
                   </button>
@@ -1327,7 +1384,7 @@ export default function CoachingApp() {
             )}
 
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs min-w-[520px]">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
                     <th className="p-3.5">Name</th>
@@ -1346,6 +1403,7 @@ export default function CoachingApp() {
                       <td className="p-3.5 text-slate-400">{s.email || '-'}</td>
                       <td className="p-3.5 flex gap-2">
                         <button
+                          type="button"
                           onClick={() => {
                             setEditingStudent(s);
                             setEditStuName(s.name || '');
@@ -1353,13 +1411,14 @@ export default function CoachingApp() {
                             setEditStuBatch(s.batch || '');
                             setEditStuPhone(s.phone || '');
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 inline-flex items-center gap-1"
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
                         >
                           <Pencil className="w-3 h-3" /> Edit
                         </button>
                         <button
+                          type="button"
                           onClick={() => sendCoachingAction('DELETE_STUDENT', { id: s.id })}
-                          className="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300"
+                          className="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 whitespace-nowrap"
                         >
                           Delete
                         </button>
@@ -1374,7 +1433,7 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'batches' && (
           <div className="space-y-5">
-            <h2 className="text-xl font-bold">Batches & Timetable</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Batches & Timetable</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1389,7 +1448,7 @@ export default function CoachingApp() {
                 setBatchTeacher('');
                 setBatchSchedule('');
               }}
-              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1422,13 +1481,13 @@ export default function CoachingApp() {
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold"
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold whitespace-nowrap"
               >
                 + Add Batch
               </button>
             </form>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {batches.map((b: any) => (
                 <div
                   key={b.id}
@@ -1448,9 +1507,9 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'attendance' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Attendance Marking</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Attendance Marking</h2>
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs min-w-[460px]">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
                     <th className="p-3.5">Student</th>
@@ -1469,17 +1528,19 @@ export default function CoachingApp() {
                       <td className="p-3.5">{s.absentCount || 0}</td>
                       <td className="p-3.5 flex gap-2">
                         <button
+                          type="button"
                           onClick={() =>
                             sendCoachingAction('EDIT_STUDENT', {
                               id: s.id,
                               todayAttendance: 'Present',
                             })
                           }
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300"
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 whitespace-nowrap"
                         >
                           Present
                         </button>
                         <button
+                          type="button"
                           onClick={() =>
                             sendCoachingAction('EDIT_STUDENT', {
                               id: s.id,
@@ -1487,7 +1548,7 @@ export default function CoachingApp() {
                               absentCount: Number(s.absentCount || 0) + 1,
                             })
                           }
-                          className="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-300"
+                          className="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-300 whitespace-nowrap"
                         >
                           Absent
                         </button>
@@ -1502,7 +1563,7 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'syllabus' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Syllabus Tracker</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Syllabus Tracker</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1516,7 +1577,7 @@ export default function CoachingApp() {
                 });
                 setSyllabusTopic('');
               }}
-              className="grid grid-cols-1 md:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1540,7 +1601,10 @@ export default function CoachingApp() {
                 placeholder="Topic Name"
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap"
+              >
                 + Add Topic
               </button>
             </form>
@@ -1549,15 +1613,16 @@ export default function CoachingApp() {
               {syllabus.map((item: any) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <strong>{item.topic}</strong> —{' '}
                     <span className="text-slate-400">{item.subject}</span>
                   </div>
                   <button
+                    type="button"
                     onClick={() => sendCoachingAction('TOGGLE_SYLLABUS_TOPIC', { id: item.id })}
-                    className={`px-3 py-1 rounded-lg font-medium ${
+                    className={`px-3 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 ${
                       item.completed
                         ? 'bg-emerald-600/25 text-emerald-300'
                         : 'bg-slate-800 text-slate-300'
@@ -1573,7 +1638,7 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'fees' && (
           <div className="space-y-5">
-            <h2 className="text-xl font-bold">Fees & Challans</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Fees & Challans</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1587,7 +1652,7 @@ export default function CoachingApp() {
                   status: 'Pending',
                 });
               }}
-              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <select
                 value={feeStudentId}
@@ -1619,13 +1684,16 @@ export default function CoachingApp() {
                 onChange={(e) => setFeeDueDate(e.target.value)}
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap"
+              >
                 + Generate Challan
               </button>
             </form>
 
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs min-w-[460px]">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
                     <th className="p-3.5">Student</th>
@@ -1645,8 +1713,9 @@ export default function CoachingApp() {
                       <td className="p-3.5">
                         {c.status !== 'Paid' && (
                           <button
+                            type="button"
                             onClick={() => sendCoachingAction('MARK_CHALLAN_PAID', { id: c.id })}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600/25 text-emerald-300"
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600/25 text-emerald-300 whitespace-nowrap"
                           >
                             Mark Paid
                           </button>
@@ -1662,7 +1731,7 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'exams' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Exams & Test Marks</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Exams & Test Marks</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1677,7 +1746,7 @@ export default function CoachingApp() {
                 });
                 setTestTitle('');
               }}
-              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1708,7 +1777,10 @@ export default function CoachingApp() {
                 placeholder="Total"
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap"
+              >
                 + Save Result
               </button>
             </form>
@@ -1717,12 +1789,12 @@ export default function CoachingApp() {
               {tests.map((t: any) => (
                 <div
                   key={t.id}
-                  className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex justify-between"
+                  className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex flex-wrap justify-between gap-2"
                 >
                   <span>
                     <strong>{t.title}</strong> ({t.subject}) — {t.obtainedMarks}/{t.totalMarks}
                   </span>
-                  <span className="font-bold text-indigo-300">Grade: {t.grade}</span>
+                  <span className="font-bold text-indigo-300 whitespace-nowrap">Grade: {t.grade}</span>
                 </div>
               ))}
             </div>
@@ -1731,7 +1803,7 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'doubts' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Homework & Doubt Box</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Homework & Doubt Box</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1744,7 +1816,7 @@ export default function CoachingApp() {
                 });
                 setDoubtQuestion('');
               }}
-              className="flex flex-col md:flex-row gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="flex flex-col sm:flex-row gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1759,9 +1831,12 @@ export default function CoachingApp() {
                 value={doubtQuestion}
                 onChange={(e) => setDoubtQuestion(e.target.value)}
                 placeholder="Ask a question or post homework..."
-                className="flex-1 px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap shrink-0"
+              >
                 Post
               </button>
             </form>
@@ -1776,7 +1851,7 @@ export default function CoachingApp() {
                     <strong>[{db.subject}]</strong> {db.question}
                   </div>
                   {db.reply && <div className="text-emerald-300">Reply: {db.reply}</div>}
-                  <div className="flex gap-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
                       value={doubtReplyText[db.id] || ''}
@@ -1784,16 +1859,17 @@ export default function CoachingApp() {
                         setDoubtReplyText((prev) => ({ ...prev, [db.id]: e.target.value }))
                       }
                       placeholder="Write reply..."
-                      className="flex-1 px-3 py-1.5 rounded-lg bg-slate-900/85 border border-slate-700 text-xs"
+                      className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-900/85 border border-slate-700 text-xs"
                     />
                     <button
+                      type="button"
                       onClick={() =>
                         sendCoachingAction('REPLY_DOUBT', {
                           id: db.id,
                           reply: doubtReplyText[db.id] || '',
                         })
                       }
-                      className="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold"
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold whitespace-nowrap shrink-0"
                     >
                       Reply
                     </button>
@@ -1806,7 +1882,7 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'weak' && (
           <div className="space-y-3">
-            <h2 className="text-xl font-bold">Weak / Absent Students</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Weak / Absent Students</h2>
             <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-2">
               {weakStudents.length === 0 ? (
                 <div className="text-slate-400">All students have regular attendance.</div>
@@ -1814,12 +1890,14 @@ export default function CoachingApp() {
                 weakStudents.map((s: any) => (
                   <div
                     key={s.id}
-                    className="py-1.5 border-b border-slate-800/60 flex justify-between"
+                    className="py-1.5 border-b border-slate-800/60 flex flex-wrap justify-between gap-2"
                   >
                     <span>
                       <strong>{s.name}</strong> ({s.batch})
                     </span>
-                    <span className="text-amber-300">Absents: {s.absentCount || 0}</span>
+                    <span className="text-amber-300 whitespace-nowrap">
+                      Absents: {s.absentCount || 0}
+                    </span>
                   </div>
                 ))
               )}
@@ -1829,7 +1907,7 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'teachers' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Teachers & Staff</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Teachers & Staff</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1844,7 +1922,7 @@ export default function CoachingApp() {
                 setTchSubject('');
                 setTchPhone('');
               }}
-              className="grid grid-cols-1 md:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1875,12 +1953,15 @@ export default function CoachingApp() {
                 placeholder="Salary"
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap"
+              >
                 + Add Teacher
               </button>
             </form>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {teachers.map((t: any) => (
                 <div
                   key={t.id}
@@ -1900,7 +1981,7 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'leaves' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Teacher Leave Requests</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Teacher Leave Requests</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1915,7 +1996,7 @@ export default function CoachingApp() {
                 setLeaveTeacherName('');
                 setLeaveReason('');
               }}
-              className="grid grid-cols-1 md:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
               <input
                 type="text"
@@ -1938,7 +2019,10 @@ export default function CoachingApp() {
                 placeholder="Reason"
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold whitespace-nowrap"
+              >
                 Request Leave
               </button>
             </form>
@@ -1947,7 +2031,7 @@ export default function CoachingApp() {
               {leaves.map((lv: any) => (
                 <div
                   key={lv.id}
-                  className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex justify-between items-center"
+                  className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex flex-wrap justify-between items-center gap-2"
                 >
                   <div>
                     <strong>{lv.teacherName}</strong> ({lv.date}) — {lv.reason} •{' '}
@@ -1955,8 +2039,9 @@ export default function CoachingApp() {
                   </div>
                   {lv.status !== 'Approved' && (
                     <button
+                      type="button"
                       onClick={() => sendCoachingAction('APPROVE_LEAVE', { id: lv.id })}
-                      className="px-3 py-1 rounded-lg bg-emerald-600/25 text-emerald-300"
+                      className="px-3 py-1 rounded-lg bg-emerald-600/25 text-emerald-300 whitespace-nowrap shrink-0"
                     >
                       Approve
                     </button>
@@ -1969,9 +2054,10 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'reports' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Reports & Export</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Reports & Export</h2>
             <div className="flex flex-wrap gap-3">
               <button
+                type="button"
                 onClick={() =>
                   exportCsv('students-report.csv', [
                     ['Name', 'Batch', 'Phone', 'Today Attendance', 'Absents'],
@@ -1984,15 +2070,16 @@ export default function CoachingApp() {
                     ]),
                   ])
                 }
-                className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold inline-flex items-center gap-2"
+                className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0"
               >
-                <Download className="w-4 h-4" /> Export Students CSV
+                <Download className="w-4 h-4 shrink-0" /> <span>Export Students CSV</span>
               </button>
               <button
+                type="button"
                 onClick={() => window.print()}
-                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold inline-flex items-center gap-2"
+                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0"
               >
-                <Printer className="w-4 h-4" /> Print View
+                <Printer className="w-4 h-4 shrink-0" /> <span>Print View</span>
               </button>
             </div>
           </div>
@@ -2000,8 +2087,8 @@ export default function CoachingApp() {
 
         {!isOwner && activeNav === 'plan' && (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold">Trial / Plan Status</h2>
-            <div className="p-5 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-3 text-xs">
+            <h2 className="text-lg sm:text-xl font-bold">Trial / Plan Status</h2>
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-3 text-xs">
               <div>
                 Current Plan: <strong>{data?.planName || '4-Day Trial'}</strong>
               </div>
@@ -2025,13 +2112,14 @@ export default function CoachingApp() {
                   className="w-28 px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
                 />
                 <button
+                  type="button"
                   onClick={() =>
                     sendCoachingAction('REQUEST_UPGRADE', {
                       planName: selectedPlan,
                       studentLimit: selectedLimit,
                     })
                   }
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold whitespace-nowrap shrink-0"
                 >
                   Apply Plan
                 </button>

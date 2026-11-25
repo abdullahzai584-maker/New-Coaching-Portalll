@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import dbConnect from '@/lib/mongodb';
+import { connectDB } from '@/lib/mongodb';
 import CoachingData from '@/models/CoachingData';
 import SystemState from '@/models/SystemState';
 
@@ -20,7 +20,7 @@ function verifySession(cookieVal: string | undefined, secret: string) {
 
 export async function GET(req: NextRequest) {
   try {
-    await dbConnect();
+    await connectDB();
     const secret = process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
     const cookieVal = req.cookies.get('oc_session')?.value;
     const sessionUser = verifySession(cookieVal, secret);
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    await dbConnect();
+    await connectDB();
     const secret = process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
     const cookieVal = req.cookies.get('oc_session')?.value;
     let sessionUser = verifySession(cookieVal, secret);

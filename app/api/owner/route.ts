@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import dbConnect from '@/lib/mongodb';
+import { connectDB } from '@/lib/mongodb';
 import SystemState from '@/models/SystemState';
 import CoachingData from '@/models/CoachingData';
 import User from '@/models/User';
@@ -7,7 +7,7 @@ import { getClientIp } from '@/lib/getIp';
 
 export async function GET() {
   try {
-    await dbConnect();
+    await connectDB();
     let sys = await SystemState.findOne({ key: 'global' });
     if (!sys) {
       sys = await SystemState.create({ key: 'global' });
@@ -25,11 +25,11 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    await dbConnect();
+    await connectDB();
     const body = await req.json();
     const action = String(body.action || '');
     const payload = body.payload || {};
-    const ip = getClientIp(req);
+    const ip = getClientIp();
 
     let sys = await SystemState.findOne({ key: 'global' });
     if (!sys) {

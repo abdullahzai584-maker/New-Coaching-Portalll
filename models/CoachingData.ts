@@ -1,4 +1,4 @@
-import mongoose, { Schema, models } from 'mongoose';
+import mongoose, { Schema, models, model } from 'mongoose';
 
 const CoachingDataSchema = new Schema(
   {
@@ -16,8 +16,12 @@ const CoachingDataSchema = new Schema(
     syllabus: { type: Array, default: [] },
     doubts: { type: Array, default: [] },
     leaves: { type: Array, default: [] },
+    attendance: { type: Array, default: [] },
   },
   { timestamps: true, strict: false }
 );
 
-export default models.CoachingData || mongoose.model('CoachingData', CoachingDataSchema);
+export const CoachingData =
+  models.CoachingData || model('CoachingData', CoachingDataSchema);
+
+export default CoachingData;

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import dbConnect from '@/lib/mongodb';
+import { connectDB } from '@/lib/mongodb';
 import User from '@/models/User';
 import CoachingData from '@/models/CoachingData';
 import SystemState from '@/models/SystemState';
@@ -14,9 +14,9 @@ function signSession(payload: object, secret: string) {
 
 export async function POST(req: NextRequest) {
   try {
-    await dbConnect();
+    await connectDB();
     const body = await req.json();
-    const ip = getClientIp(req);
+    const ip = getClientIp();
     const emailInput = String(body.email || '').trim().toLowerCase();
     const passwordInput = String(body.password || '');
     const trialUsername = String(body.username || '').trim();
@@ -34,7 +34,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 4-Day Free Trial login
     if (trialUsername || emailInput === 'trail@ourcoaching.pk' || emailInput.startsWith('trial')) {
       const displayName = trialUsername || 'Trial Coaching';
       const workspaceId = `trial_${displayName.toLowerCase().replace(/[^a-z0-9]/g, '_') || 'demo'}`;
@@ -79,7 +78,6 @@ export async function POST(req: NextRequest) {
       return res;
     }
 
-    // Normal DB / Owner / Staff / Student login
     const dbUser = await User.findOne({ email: emailInput });
     if (!dbUser || (dbUser.password && dbUser.password !== passwordInput)) {
       return NextResponse.json({ ok: false, message: 'Invalid email or password' }, { status: 401 });

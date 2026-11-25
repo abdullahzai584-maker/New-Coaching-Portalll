@@ -46,6 +46,10 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const modelName = String(process.env.GEMINI_MODEL || 'gemini-3.8-flash')
+      .trim()
+      .replace(/^models\//, '');
+
     const secret = process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
     const session = verifySession(req.cookies.get('oc_session')?.value, secret);
     const role = String(session?.role || body?.role || 'User').trim();
@@ -96,9 +100,9 @@ export async function POST(req: NextRequest) {
     ].join(' ');
 
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        modelName
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

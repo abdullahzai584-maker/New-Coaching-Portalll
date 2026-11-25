@@ -289,6 +289,7 @@ export default function CoachingApp() {
     if (user && checkOwnerRole(user.role)) {
       setOwnerAccount(user);
     }
+    const isClientTrial = client.status === 'Trial' || /trial/i.test(String(client.planName || ''));
     try {
       const res = await fetch('/api/owner', {
         method: 'POST',
@@ -300,13 +301,14 @@ export default function CoachingApp() {
       });
       const json = await res.json();
       if (json.ok && json.previewUser) {
-        setUser(json.previewUser);
+        setUser({ ...json.previewUser, isTrial: isClientTrial });
         setData(
           json.previewData || {
             workspaceId: client.clientId,
             instituteName: client.instituteName,
             planName: client.planName,
             studentLimit: client.studentLimit,
+            isTrial: isClientTrial,
           }
         );
         setAnnouncements(json.announcements || []);
@@ -325,13 +327,14 @@ export default function CoachingApp() {
       email: client.ownerEmail || '',
       role: 'ClientAdmin',
       workspaceId: client.clientId,
-      isTrial: client.status === 'Trial',
+      isTrial: isClientTrial,
     });
     setData({
       workspaceId: client.clientId,
       instituteName: client.instituteName,
       planName: client.planName,
       studentLimit: client.studentLimit,
+      isTrial: isClientTrial,
     });
     setActiveNav('dashboard');
     setMobileMenuOpen(false);
@@ -487,10 +490,14 @@ export default function CoachingApp() {
         };
       }
       if (action === 'REQUEST_UPGRADE') {
+        const nextPlan = payload.planName || current.planName;
+        const nextIsTrial = /trial/i.test(String(nextPlan || ''));
+        setUser((u: any) => (u ? { ...u, isTrial: nextIsTrial } : u));
         return {
           ...current,
-          planName: payload.planName || current.planName,
+          planName: nextPlan,
           studentLimit: Number(payload.studentLimit || current.studentLimit),
+          isTrial: nextIsTrial,
         };
       }
       return current;
@@ -825,6 +832,14 @@ export default function CoachingApp() {
   const leaves = data?.leaves || [];
   const clients = ownerSys?.clients || [];
 
+  const planLabel = data?.planName || (user.isTrial ? '4-Day Trial' : 'Pro Coaching');
+  const isTrialPlan =
+    Boolean(user.isTrial) ||
+    Boolean(data?.isTrial) ||
+    /trial/i.test(String(planLabel));
+  const totalTrialDays =
+    Number(data?.trialDaysLeft ?? 4) + Number(data?.trialExtraDays ?? 0);
+
   const navItems = isOwner
     ? [
         { id: 'owner_clients', label: 'All Clients & Status', icon: Users },
@@ -991,7 +1006,8 @@ export default function CoachingApp() {
               {!isOwner && (
                 <>
                   <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold whitespace-nowrap">
-                    {data?.planName || '4-Day Trial'} ({4 + Number(data?.trialExtraDays || 0)} Days)
+                    {planLabel}
+                    {isTrialPlan ? ` (${totalTrialDays} Days)` : ''}
                   </span>
                   <span className="text-slate-300 whitespace-nowrap">
                     Students Usage: <strong>{students.length}</strong> / {data?.studentLimit || 150}
@@ -2781,7 +2797,7 @@ export default function CoachingApp() {
             <h2 className="text-lg sm:text-xl font-bold">Trial / Plan Status</h2>
             <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-3 text-xs">
               <div>
-                Current Plan: <strong>{data?.planName || '4-Day Trial'}</strong>
+                Current Plan: <strong>{planLabel}</strong>
               </div>
               <div>
                 Student Limit: <strong>{data?.studentLimit || 150}</strong>

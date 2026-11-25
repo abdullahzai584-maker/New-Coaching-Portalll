@@ -14,17 +14,30 @@ function signSession(payload: object, secret: string) {
 }
 
 function safeGetIp(req: NextRequest): string {
+  const cfIp = req.headers.get('cf-connecting-ip')?.trim();
+  const realIp = req.headers.get('x-real-ip')?.trim();
+  const xff = req.headers
+    .get('x-forwarded-for')
+    ?.split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  let helperIp = '';
   try {
     const ipFn = getClientIp as unknown as (r?: NextRequest) => string;
-    const raw =
-      ipFn(req) ||
-      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-      req.headers.get('x-real-ip')?.trim() ||
-      '127.0.0.1';
-    return raw.replace(/^::ffff:/, '').trim() || '127.0.0.1';
+    helperIp = String(ipFn(req) || '').trim();
   } catch {
-    return '127.0.0.1';
+    helperIp = '';
   }
+
+  const candidate =
+    cfIp ||
+    realIp ||
+    (xff && xff.length > 0 ? xff[0] : '') ||
+    helperIp ||
+    '127.0.0.1';
+
+  return candidate.replace(/^::ffff:/, '').trim() || '127.0.0.1';
 }
 
 function sanitizeIpForId(ip: string): string {
@@ -51,7 +64,9 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const ip = safeGetIp(req);
 
-    const emailInput = String(body.email || '').trim().toLowerCase();
+    const emailInput = String(body.email || '')
+      .trim()
+      .toLowerCase();
     const passwordInput = String(body.password || '');
     const trialUsername = String(body.username || '').trim();
 
@@ -91,6 +106,22 @@ export async function POST(req: NextRequest) {
           trialExtraDays: sys.trialExtraDays || 0,
         });
       }
+
+      sys.activityLogs = sys.activityLogs || [];
+      sys.activityLogs.push({
+        time: new Date().toISOString(),
+        actor: `${displayName} (Trial)`,
+        action: `Trial login (${workspaceId})`,
+        ip,
+      });
+      sys.markModified('activityLogs');
+
+      sys.trialIpRegistry = sys.trialIpRegistry || [];
+      if (!sys.trialIpRegistry.includes(ip)) {
+        sys.trialIpRegistry.push(ip);
+        sys.markModified('trialIpRegistry');
+      }
+      await sys.save();
 
       const sessionUser = {
         id: workspaceId,

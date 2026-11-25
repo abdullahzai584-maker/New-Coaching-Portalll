@@ -16,10 +16,19 @@ function signSession(payload: object, secret: string) {
 function safeGetIp(req: NextRequest): string {
   try {
     const ipFn = getClientIp as unknown as (r?: NextRequest) => string;
-    return ipFn(req) || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+    const raw =
+      ipFn(req) ||
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      req.headers.get('x-real-ip')?.trim() ||
+      '127.0.0.1';
+    return raw.replace(/^::ffff:/, '').trim() || '127.0.0.1';
   } catch {
-    return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+    return '127.0.0.1';
   }
+}
+
+function sanitizeIpForId(ip: string): string {
+  return ip.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase() || 'unknown_ip';
 }
 
 async function createWorkspaceSafe(doc: Record<string, any>) {
@@ -68,7 +77,8 @@ export async function POST(req: NextRequest) {
 
     if (isTrialAttempt) {
       const displayName = trialUsername || 'Trial Coaching';
-      const workspaceId = `trial_${displayName.toLowerCase().replace(/[^a-z0-9]/g, '_') || 'demo'}`;
+      const ipKey = sanitizeIpForId(ip);
+      const workspaceId = `trial_ip_${ipKey}`;
 
       let workspace = await CoachingData.findOne({ workspaceId });
       if (!workspace) {
@@ -104,7 +114,7 @@ export async function POST(req: NextRequest) {
       res.cookies.set('oc_session', token, {
         httpOnly: true,
         sameSite: 'lax',
-        secure: false,
+        secure: process.env.NODE_ENV === 'production',
         path: '/',
         maxAge: 60 * 60 * 24 * 7,
       });
@@ -183,7 +193,7 @@ export async function POST(req: NextRequest) {
     res.cookies.set('oc_session', token, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: false,
+      secure: process.env.NODE_ENV === 'production',
       path: '/',
       maxAge: 60 * 60 * 24 * 7,
     });

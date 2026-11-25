@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { connectDB } from '@/lib/mongodb';
 import SystemState from '@/models/SystemState';
 import User from '@/models/User';
 import CoachingData from '@/models/CoachingData';
+
+function signSession(payload: object, secret: string) {
+  const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(data).digest('base64url');
+  return `${data}.${sig}`;
+}
 
 async function getOrCreateGlobalSystemState() {
   let sys = await SystemState.findOne({ key: 'global' });
@@ -173,6 +180,75 @@ export async function POST(req: NextRequest) {
           }
         ).catch(() => {});
       }
+    } else if (action === 'DELETE_CLIENT') {
+      const { clientId } = payload || {};
+      const targetClient = (sys.clients || []).find((c: any) => c.clientId === clientId);
+      sys.clients = (sys.clients || []).filter((c: any) => c.clientId !== clientId);
+      sys.markModified('clients');
+      await sys.save();
+
+      await User.deleteMany({
+        $or: [
+          ...(clientId ? [{ workspaceId: clientId }] : []),
+          ...(targetClient?.ownerEmail
+            ? [{ email: String(targetClient.ownerEmail).trim().toLowerCase() }]
+            : []),
+        ],
+      }).catch(() => {});
+    } else if (action === 'PREVIEW_CLIENT') {
+      const { clientId } = payload || {};
+      const targetClient = (sys.clients || []).find((c: any) => c.clientId === clientId);
+      if (!targetClient) {
+        return NextResponse.json(
+          { ok: false, message: 'Client not found' },
+          { status: 404 }
+        );
+      }
+
+      const wsId = String(targetClient.clientId);
+      let workspace = await CoachingData.findOne({ workspaceId: wsId });
+      if (!workspace) {
+        workspace = await CoachingData.create({
+          workspaceId: wsId,
+          tenantId: wsId,
+          instituteName: targetClient.instituteName || 'Coaching Institute',
+          planName: targetClient.planName || 'Pro Coaching',
+          studentLimit: Number(targetClient.studentLimit || 300),
+        });
+      }
+
+      const previewUser = {
+        id: wsId,
+        name: targetClient.instituteName || targetClient.ownerEmail || 'Client Preview',
+        email: targetClient.ownerEmail || '',
+        role: 'ClientAdmin',
+        workspaceId: wsId,
+        isTrial: targetClient.status === 'Trial',
+      };
+
+      const secret = process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
+      const token = signSession(previewUser, secret);
+      const workspacesCount = await CoachingData.countDocuments();
+
+      const res = NextResponse.json({
+        ok: true,
+        sys,
+        systemState: sys,
+        workspacesCount,
+        previewUser,
+        previewData: workspace,
+        announcements: sys.announcements || [],
+      });
+
+      res.cookies.set('oc_session', token, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 7,
+      });
+
+      return res;
     } else if (action === 'SET_CLIENT_STATUS') {
       const { clientId, status } = payload || {};
       sys.clients = (sys.clients || []).map((c: any) =>

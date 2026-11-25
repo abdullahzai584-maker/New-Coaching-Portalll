@@ -1,382 +1,178 @@
-import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { connectDB } from '@/lib/mongodb';
-import { CoachingData, OwnerSystem, Announcement } from '@/models/CoachingData';
-import { getClientIp } from '@/lib/getIp';
+import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
+import dbConnect from '@/lib/mongodb';
+import CoachingData from '@/models/CoachingData';
+import SystemState from '@/models/SystemState';
 
-const SESSION_SECRET = process.env.SESSION_SECRET || 'our-coaching-super-secret-key-2026';
-
-function verifyToken(token: string) {
+function verifySession(cookieVal: string | undefined, secret: string) {
+  if (!cookieVal) return null;
+  const parts = cookieVal.split('.');
+  if (parts.length !== 2) return null;
+  const [data, sig] = parts;
+  const expected = crypto.createHmac('sha256', secret).update(data).digest('base64url');
+  if (sig !== expected) return null;
   try {
-    const crypto = require('crypto');
-    const [b64, sig] = token.split('.');
-    if (!b64 || !sig) return null;
-    const expected = crypto.createHmac('sha256', SESSION_SECRET).update(b64).digest('hex');
-    if (sig !== expected) return null;
-    return JSON.parse(Buffer.from(b64, 'base64url').toString('utf8'));
+    return JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
   } catch {
     return null;
   }
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    await connectDB();
-    const cookieStore = await cookies();
-    const token = cookieStore.get('oc_session')?.value;
-    if (!token) return NextResponse.json({ ok: false, message: 'Not authenticated' }, { status: 401 });
+    await dbConnect();
+    const secret = process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
+    const cookieVal = req.cookies.get('oc_session')?.value;
+    const sessionUser = verifySession(cookieVal, secret);
+    const sys = await SystemState.findOne({ key: 'global' });
 
-    const session = verifyToken(token);
-    if (!session) return NextResponse.json({ ok: false, message: 'Invalid session' }, { status: 401 });
+    const workspaceId =
+      sessionUser?.workspaceId ||
+      req.nextUrl.searchParams.get('workspaceId') ||
+      'trial_demo';
 
-    const ip = await getClientIp();
-    const sys = await OwnerSystem.findOne({ key: 'MAIN_SYSTEM' });
-    const announcements = await Announcement.find().sort({ createdAt: -1 }).limit(10).lean();
-
-    if (session.role === 'Owner') {
-      return NextResponse.json({
-        ok: true,
-        user: session,
-        data: { instituteName: 'Our Coaching™ HQ' },
-        announcements,
-        ip,
-      });
-    }
-
-    const ws = await CoachingData.findOne({ workspaceId: session.workspaceId });
-    if (!ws) return NextResponse.json({ ok: false, message: 'Workspace not found' }, { status: 404 });
-
-    const clientRec = sys?.clients?.find(
-      (c: any) => c.clientId === session.workspaceId || c.ownerEmail?.toLowerCase() === session.email?.toLowerCase()
-    );
-
-    if (clientRec && ['Killed', 'Suspended', 'Expired'].includes(clientRec.status)) {
-      return NextResponse.json({
-        ok: false,
-        locked: true,
-        reason: `Your coaching portal (${clientRec.instituteName}) has been ${clientRec.status.toLowerCase()} by Our Coaching™ administration.`,
-      });
-    }
-
-    if (session.isTrial && sys?.trialKilled) {
-      return NextResponse.json({
-        ok: false,
-        locked: true,
-        reason: '4-day free trial access is currently disabled by Our Coaching™.',
-      });
+    let doc = await CoachingData.findOne({ workspaceId });
+    if (!doc) {
+      doc = await CoachingData.create({ workspaceId });
     }
 
     return NextResponse.json({
       ok: true,
-      user: session,
-      data: ws,
-      announcements,
-      ip,
+      user: sessionUser || {
+        id: workspaceId,
+        name: 'Trial User',
+        role: 'ClientAdmin',
+        workspaceId,
+        isTrial: true,
+      },
+      data: doc,
+      announcements: sys?.announcements || [],
     });
   } catch (err: any) {
-    return NextResponse.json({ ok: false, message: err.message || 'Server error' }, { status: 500 });
+    return NextResponse.json({ ok: false, message: err?.message || 'Load error' }, { status: 500 });
   }
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
-    await connectDB();
-    const cookieStore = await cookies();
-    const token = cookieStore.get('oc_session')?.value;
-    if (!token) return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 401 });
-
-    const session = verifyToken(token);
-    if (!session) return NextResponse.json({ ok: false, message: 'Invalid session' }, { status: 401 });
+    await dbConnect();
+    const secret = process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
+    const cookieVal = req.cookies.get('oc_session')?.value;
+    let sessionUser = verifySession(cookieVal, secret);
 
     const body = await req.json();
-    const action = body?.action;
-    const payload = body?.payload || {};
+    const action = String(body.action || '');
+    const payload = body.payload || {};
+    const workspaceId = String(
+      sessionUser?.workspaceId || payload.workspaceId || 'trial_demo'
+    );
 
-    const ws = await CoachingData.findOne({ workspaceId: session.workspaceId });
-    if (!ws) return NextResponse.json({ ok: false, message: 'Workspace not found' }, { status: 404 });
-
-    if (!Array.isArray(ws.syllabus)) ws.syllabus = [];
-    if (!Array.isArray(ws.doubts)) ws.doubts = [];
-    if (!Array.isArray(ws.leaves)) ws.leaves = [];
-
-    switch (action) {
-      case 'ADD_STUDENT': {
-        const limit = Number(ws.studentLimit || 150);
-        if ((ws.students || []).length >= limit) {
-          return NextResponse.json({ ok: false, message: `Student limit (${limit}) reached! Upgrade plan.` });
-        }
-        ws.students.push({
-          id: 'stu_' + Date.now(),
-          name: payload.name,
-          guardian: payload.guardian || 'Parent',
-          email: payload.email,
-          password: payload.password || '123456',
-          batch: payload.batch || '10th Science',
-          phone: payload.phone || '',
-          monthlyFee: Number(payload.monthlyFee || 3500),
-          feeStatus: payload.feeStatus || 'Pending',
-          todayAttendance: 'Unmarked',
-          absentCount: 0,
-          lastAbsentDate: '',
-        });
-        break;
-      }
-
-      case 'EDIT_STUDENT': {
-        const idx = ws.students.findIndex((s: any) => s.id === payload.id);
-        if (idx !== -1) {
-          ws.students[idx] = {
-            ...ws.students[idx].toObject?.() || ws.students[idx],
-            name: payload.name,
-            guardian: payload.guardian ?? ws.students[idx].guardian,
-            email: payload.email,
-            password: payload.password,
-            batch: payload.batch,
-            phone: payload.phone,
-            monthlyFee: Number(payload.monthlyFee ?? ws.students[idx].monthlyFee ?? 3500),
-            feeStatus: payload.feeStatus ?? ws.students[idx].feeStatus ?? 'Pending',
-          };
-        }
-        break;
-      }
-
-      case 'DELETE_STUDENT': {
-        ws.students = ws.students.filter((s: any) => s.id !== payload.id);
-        break;
-      }
-
-      case 'ADD_BATCH': {
-        ws.batches.push({
-          id: 'bat_' + Date.now(),
-          name: payload.name,
-          className: payload.className || '10th Grade',
-          timing: payload.timing || '04:00 PM - 06:00 PM',
-          days: payload.days || 'Mon - Sat',
-          teacher: payload.teacher || 'Staff',
-          fee: Number(payload.fee || 3500),
-        });
-        break;
-      }
-
-      case 'EDIT_BATCH': {
-        const idx = ws.batches.findIndex((b: any) => b.id === payload.id);
-        if (idx !== -1) {
-          ws.batches[idx] = {
-            ...ws.batches[idx].toObject?.() || ws.batches[idx],
-            name: payload.name,
-            className: payload.className,
-            timing: payload.timing,
-            days: payload.days,
-            teacher: payload.teacher,
-            fee: Number(payload.fee ?? ws.batches[idx].fee ?? 3500),
-          };
-        }
-        break;
-      }
-
-      case 'ADD_CHALLAN': {
-        ws.challans.push({
-          id: 'ch_' + Date.now(),
-          studentName: payload.studentName,
-          batch: payload.batch || '10th Science',
-          amount: Number(payload.amount || 3500),
-          status: 'Pending',
-          method: payload.method || 'JazzCash / Cash',
-          issuedDate: new Date().toISOString().slice(0, 10),
-        });
-        break;
-      }
-
-      case 'EDIT_CHALLAN': {
-        const idx = ws.challans.findIndex((c: any) => c.id === payload.id);
-        if (idx !== -1) {
-          ws.challans[idx] = {
-            ...ws.challans[idx].toObject?.() || ws.challans[idx],
-            studentName: payload.studentName,
-            batch: payload.batch,
-            amount: Number(payload.amount),
-            status: payload.status,
-            method: payload.method || ws.challans[idx].method || 'JazzCash / Cash',
-          };
-        }
-        break;
-      }
-
-      case 'MARK_CHALLAN_PAID': {
-        const ch = ws.challans.find((c: any) => c.id === payload.id);
-        if (ch) {
-          ch.status = 'Paid';
-          ch.paidDate = new Date().toISOString().slice(0, 10);
-        }
-        break;
-      }
-
-      case 'ADD_TEST': {
-        const obt = Number(payload.obtainedMarks ?? 0);
-        const tot = Number(payload.totalMarks || 100);
-        const pct = tot > 0 ? (obt / tot) * 100 : 0;
-        const grade = pct >= 80 ? 'A+' : pct >= 70 ? 'A' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : 'D';
-        ws.tests.push({
-          id: 'tst_' + Date.now(),
-          title: payload.title,
-          studentName: payload.studentName || '',
-          batch: payload.batch || '10th Science',
-          obtainedMarks: obt,
-          totalMarks: tot,
-          grade,
-          date: new Date().toISOString().slice(0, 10),
-        });
-        break;
-      }
-
-      case 'EDIT_TEST': {
-        const idx = ws.tests.findIndex((t: any) => t.id === payload.id);
-        if (idx !== -1) {
-          const obt = Number(payload.obtainedMarks ?? 0);
-          const tot = Number(payload.totalMarks || 100);
-          const pct = tot > 0 ? (obt / tot) * 100 : 0;
-          const grade = pct >= 80 ? 'A+' : pct >= 70 ? 'A' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : 'D';
-          ws.tests[idx] = {
-            ...ws.tests[idx].toObject?.() || ws.tests[idx],
-            title: payload.title,
-            studentName: payload.studentName ?? ws.tests[idx].studentName ?? '',
-            batch: payload.batch ?? ws.tests[idx].batch,
-            obtainedMarks: obt,
-            totalMarks: tot,
-            grade,
-          };
-        }
-        break;
-      }
-
-      case 'ADD_NOTE': {
-        ws.notes.push({
-          id: 'nt_' + Date.now(),
-          title: payload.title,
-          type: payload.type || 'Homework',
-          batch: payload.batch || '10th Science',
-          fileUrl: payload.fileUrl || '',
-          dueDate: payload.dueDate || '2026-11-30',
-          date: new Date().toISOString().slice(0, 10),
-        });
-        break;
-      }
-
-      case 'ADD_TEACHER': {
-        ws.teachers.push({
-          id: 'tch_' + Date.now(),
-          name: payload.name,
-          email: payload.email,
-          password: payload.password || '123456',
-          subject: payload.subject,
-          schedule: payload.schedule || '04:00 PM - 07:00 PM',
-          salary: Number(payload.salary ?? 45000),
-        });
-        break;
-      }
-
-      case 'EDIT_TEACHER': {
-        const idx = ws.teachers.findIndex((t: any) => t.id === payload.id);
-        if (idx !== -1) {
-          ws.teachers[idx] = {
-            ...ws.teachers[idx].toObject?.() || ws.teachers[idx],
-            name: payload.name,
-            email: payload.email,
-            password: payload.password,
-            subject: payload.subject,
-            schedule: payload.schedule ?? ws.teachers[idx].schedule ?? '',
-            salary: Number(payload.salary ?? ws.teachers[idx].salary ?? 0),
-          };
-        }
-        break;
-      }
-
-      case 'ADD_SYLLABUS_TOPIC': {
-        ws.syllabus.push({
-          id: payload.id || 'syl_' + Date.now(),
-          batch: payload.batch || '10th Science',
-          subject: payload.subject || 'General',
-          topic: payload.topic,
-          completed: Boolean(payload.completed),
-        });
-        break;
-      }
-
-      case 'TOGGLE_SYLLABUS_TOPIC': {
-        const item = ws.syllabus.find((s: any) => s.id === payload.id);
-        if (item) {
-          item.completed = !item.completed;
-        }
-        break;
-      }
-
-      case 'ADD_DOUBT': {
-        ws.doubts.push({
-          id: payload.id || 'db_' + Date.now(),
-          studentName: payload.studentName,
-          batch: payload.batch || '10th Science',
-          question: payload.question,
-          reply: payload.reply || '',
-        });
-        break;
-      }
-
-      case 'REPLY_DOUBT': {
-        const dbItem = ws.doubts.find((d: any) => d.id === payload.id);
-        if (dbItem) {
-          dbItem.reply = payload.reply || '';
-        }
-        break;
-      }
-
-      case 'REQUEST_TEACHER_LEAVE': {
-        ws.leaves.push({
-          id: payload.id || 'lv_' + Date.now(),
-          teacherName: payload.teacherName,
-          batch: payload.batch || '10th Science',
-          date: payload.date || new Date().toISOString().slice(0, 10),
-          reason: payload.reason,
-          status: payload.status || 'Pending',
-        });
-        break;
-      }
-
-      case 'APPROVE_LEAVE': {
-        const lvItem = ws.leaves.find((l: any) => l.id === payload.id);
-        if (lvItem) {
-          lvItem.status = 'Approved';
-        }
-        break;
-      }
-
-      case 'REQUEST_UPGRADE': {
-        ws.upgradeRequested = {
-          planName: payload.planName,
-          studentLimit: Number(payload.studentLimit || 500),
-          requestedBy: session.email,
-          date: new Date().toISOString().slice(0, 10),
-        };
-        break;
-      }
-
-      default:
-        return NextResponse.json({ ok: false, message: 'Unknown action' }, { status: 400 });
+    if (!sessionUser) {
+      sessionUser = {
+        id: workspaceId,
+        name: 'Trial User',
+        role: 'ClientAdmin',
+        workspaceId,
+        isTrial: true,
+      };
     }
 
-    ws.markModified('students');
-    ws.markModified('batches');
-    ws.markModified('challans');
-    ws.markModified('tests');
-    ws.markModified('notes');
-    ws.markModified('teachers');
-    ws.markModified('syllabus');
-    ws.markModified('doubts');
-    ws.markModified('leaves');
-    ws.markModified('upgradeRequested');
-    await ws.save();
+    let doc = await CoachingData.findOne({ workspaceId });
+    if (!doc) {
+      doc = await CoachingData.create({ workspaceId });
+    }
 
-    return NextResponse.json({ ok: true, data: ws });
+    doc.students = doc.students || [];
+    doc.batches = doc.batches || [];
+    doc.teachers = doc.teachers || [];
+    doc.challans = doc.challans || [];
+    doc.tests = doc.tests || [];
+    doc.notes = doc.notes || [];
+    doc.syllabus = doc.syllabus || [];
+    doc.doubts = doc.doubts || [];
+    doc.leaves = doc.leaves || [];
+
+    if (action === 'ADD_STUDENT') {
+      doc.students.push({
+        id: 'stu_' + Date.now(),
+        ...payload,
+        absentCount: 0,
+        todayAttendance: 'Present',
+      });
+    } else if (action === 'EDIT_STUDENT') {
+      doc.students = doc.students.map((s: any) => (s.id === payload.id ? { ...s, ...payload } : s));
+    } else if (action === 'DELETE_STUDENT') {
+      doc.students = doc.students.filter((s: any) => s.id !== payload.id);
+    } else if (action === 'ADD_BATCH') {
+      doc.batches.push({ id: 'bat_' + Date.now(), ...payload });
+    } else if (action === 'EDIT_BATCH') {
+      doc.batches = doc.batches.map((b: any) => (b.id === payload.id ? { ...b, ...payload } : b));
+    } else if (action === 'ADD_TEACHER') {
+      doc.teachers.push({ id: 'tch_' + Date.now(), ...payload });
+    } else if (action === 'EDIT_TEACHER') {
+      doc.teachers = doc.teachers.map((t: any) => (t.id === payload.id ? { ...t, ...payload } : t));
+    } else if (action === 'ADD_CHALLAN') {
+      doc.challans.push({ id: 'fee_' + Date.now(), ...payload });
+    } else if (action === 'EDIT_CHALLAN') {
+      doc.challans = doc.challans.map((c: any) => (c.id === payload.id ? { ...c, ...payload } : c));
+    } else if (action === 'MARK_CHALLAN_PAID') {
+      doc.challans = doc.challans.map((c: any) => (c.id === payload.id ? { ...c, status: 'Paid' } : c));
+    } else if (action === 'ADD_TEST') {
+      const tot = Number(payload.totalMarks || 100);
+      const obt = Number(payload.obtainedMarks || 0);
+      const pct = tot > 0 ? (obt / tot) * 100 : 0;
+      const grade = pct >= 80 ? 'A+' : pct >= 70 ? 'A' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : 'F';
+      doc.tests.push({ id: 'tst_' + Date.now(), ...payload, grade });
+    } else if (action === 'EDIT_TEST') {
+      const tot = Number(payload.totalMarks || 100);
+      const obt = Number(payload.obtainedMarks || 0);
+      const pct = tot > 0 ? (obt / tot) * 100 : 0;
+      const grade = pct >= 80 ? 'A+' : pct >= 70 ? 'A' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : 'F';
+      doc.tests = doc.tests.map((t: any) => (t.id === payload.id ? { ...t, ...payload, grade } : t));
+    } else if (action === 'ADD_NOTE') {
+      doc.notes.push({
+        id: 'nt_' + Date.now(),
+        ...payload,
+        date: new Date().toISOString().slice(0, 10),
+      });
+    } else if (action === 'ADD_SYLLABUS_TOPIC') {
+      doc.syllabus.push(payload);
+    } else if (action === 'TOGGLE_SYLLABUS_TOPIC') {
+      doc.syllabus = doc.syllabus.map((item: any) =>
+        item.id === payload.id ? { ...item, completed: !item.completed } : item
+      );
+    } else if (action === 'ADD_DOUBT') {
+      doc.doubts.push(payload);
+    } else if (action === 'REPLY_DOUBT') {
+      doc.doubts = doc.doubts.map((db: any) =>
+        db.id === payload.id ? { ...db, reply: payload.reply } : db
+      );
+    } else if (action === 'REQUEST_TEACHER_LEAVE') {
+      doc.leaves.push(payload);
+    } else if (action === 'APPROVE_LEAVE') {
+      doc.leaves = doc.leaves.map((lv: any) =>
+        lv.id === payload.id ? { ...lv, status: 'Approved' } : lv
+      );
+    } else if (action === 'REQUEST_UPGRADE') {
+      doc.planName = payload.planName || doc.planName;
+      doc.studentLimit = Number(payload.studentLimit || doc.studentLimit);
+    } else {
+      return NextResponse.json({ ok: false, message: 'Unknown action' }, { status: 400 });
+    }
+
+    doc.markModified('students');
+    doc.markModified('batches');
+    doc.markModified('teachers');
+    doc.markModified('challans');
+    doc.markModified('tests');
+    doc.markModified('notes');
+    doc.markModified('syllabus');
+    doc.markModified('doubts');
+    doc.markModified('leaves');
+    await doc.save();
+
+    return NextResponse.json({ ok: true, data: doc });
   } catch (err: any) {
-    return NextResponse.json({ ok: false, message: err.message || 'Server error' }, { status: 500 });
+    return NextResponse.json({ ok: false, message: err?.message || 'Action error' }, { status: 500 });
   }
 }

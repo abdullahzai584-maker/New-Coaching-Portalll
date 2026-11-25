@@ -1,97 +1,160 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { connectDB } from '@/lib/mongodb';
-import { verifyToken, getClientIP } from '@/lib/auth';
-import { SystemState } from '@/models/SystemState';
-import { CoachingData } from '@/models/CoachingData';
+import dbConnect from '@/lib/mongodb';
+import SystemState from '@/models/SystemState';
+import CoachingData from '@/models/CoachingData';
+import User from '@/models/User';
+import { getClientIp } from '@/lib/getIp';
 
-export async function GET(req: NextRequest) {
-  const token = req.cookies.get('oc_token')?.value;
-  const user: any = token ? await verifyToken(token) : null;
-  if (!user || user.role !== 'Owner') return NextResponse.json({ ok: false }, { status: 403 });
-
-  await connectDB();
-  const sys = await SystemState.findOne({ key: 'GLOBAL_CONFIG' });
-  const allWorkspaces = await CoachingData.find({});
-  return NextResponse.json({ ok: true, sys, workspacesCount: allWorkspaces.length });
+export async function GET() {
+  try {
+    await dbConnect();
+    let sys = await SystemState.findOne({ key: 'global' });
+    if (!sys) {
+      sys = await SystemState.create({ key: 'global' });
+    }
+    const workspacesCount = await CoachingData.countDocuments();
+    return NextResponse.json({
+      ok: true,
+      sys,
+      workspacesCount,
+    });
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, message: err?.message || 'Owner load error' }, { status: 500 });
+  }
 }
 
 export async function POST(req: NextRequest) {
-  const token = req.cookies.get('oc_token')?.value;
-  const user: any = token ? await verifyToken(token) : null;
-  if (!user || user.role !== 'Owner') return NextResponse.json({ ok: false }, { status: 403 });
+  try {
+    await dbConnect();
+    const body = await req.json();
+    const action = String(body.action || '');
+    const payload = body.payload || {};
+    const ip = getClientIp(req);
 
-  await connectDB();
-  const { action, payload } = await req.json();
-  const ip = getClientIP(req);
-  const sys = await SystemState.findOne({ key: 'GLOBAL_CONFIG' });
-
-  if (action === 'CREATE_CLIENT') {
-    const clientId = 'CLT-' + Math.floor(1000 + Math.random() * 9000);
-    const feeNum = Number(payload.monthlyFeeAmount || 15000);
-    sys.clients.unshift({
-      clientId,
-      instituteName: payload.instituteName,
-      ownerEmail: payload.ownerEmail.trim().toLowerCase(),
-      ownerPass: payload.ownerPass,
-      whatsapp: payload.whatsapp,
-      planName: payload.planName || 'Pro Coaching',
-      studentLimit: Number(payload.studentLimit || 300),
-      monthlyFeeAmount: feeNum,
-      monthlyFee: `PKR ${feeNum.toLocaleString()}`,
-      billingStatus: payload.billingStatus || 'Paid',
-      status: payload.status || 'Active',
-      trialDaysLeft: Number(payload.trialDaysLeft || 4),
-    });
-    await CoachingData.create({
-      tenantId: clientId,
-      planName: payload.planName || 'Pro Coaching',
-      studentLimit: Number(payload.studentLimit || 300),
-    });
-  } else if (action === 'SET_CLIENT_STATUS') {
-    const clt = sys.clients.find((c: any) => c.clientId === payload.clientId);
-    if (clt) clt.status = payload.status;
-  } else if (action === 'EXTEND_CLIENT_TRIAL') {
-    const clt = sys.clients.find((c: any) => c.clientId === payload.clientId);
-    if (clt) clt.trialDaysLeft = (clt.trialDaysLeft || 0) + Number(payload.days || 4);
-  } else if (action === 'TOGGLE_BILLING_STATUS') {
-    const clt = sys.clients.find((c: any) => c.clientId === payload.clientId);
-    if (clt) clt.billingStatus = clt.billingStatus === 'Paid' ? 'Unpaid' : 'Paid';
-  } else if (action === 'UPDATE_PLAN_LIMIT') {
-    const clt = sys.clients.find((c: any) => c.clientId === payload.clientId);
-    if (clt) {
-      clt.planName = payload.planName;
-      clt.studentLimit = Number(payload.studentLimit);
+    let sys = await SystemState.findOne({ key: 'global' });
+    if (!sys) {
+      sys = await SystemState.create({ key: 'global' });
     }
-    await CoachingData.updateOne(
-      { tenantId: payload.clientId },
-      { $set: { planName: payload.planName, studentLimit: Number(payload.studentLimit) } }
-    );
-  } else if (action === 'EXTEND_GLOBAL_TRIAL') {
-    sys.trialExtraDays = (sys.trialExtraDays || 0) + Number(payload.days || 2);
-    sys.trialKilled = false;
-  } else if (action === 'TOGGLE_TRIAL_KILL') {
-    sys.trialKilled = !sys.trialKilled;
-  } else if (action === 'RESET_TRIAL_IPS') {
-    sys.trialIpRegistry = [];
-    sys.trialKilled = false;
-  } else if (action === 'SEND_ANNOUNCEMENT') {
-    sys.announcements.unshift({
-      id: 'ANN-' + Date.now(),
-      title: payload.title,
-      message: payload.message,
-      date: new Date().toISOString().slice(0, 10),
+
+    sys.clients = sys.clients || [];
+    sys.activityLogs = sys.activityLogs || [];
+    sys.announcements = sys.announcements || [];
+    sys.trialIpRegistry = sys.trialIpRegistry || [];
+
+    if (action === 'CREATE_CLIENT') {
+      const clientId = 'clt_' + Date.now();
+      const email = String(payload.ownerEmail || '').trim().toLowerCase();
+      const password = String(payload.ownerPass || '123456');
+      const instituteName = String(payload.instituteName || 'Coaching Institute').trim();
+      const monthlyFeeAmount = Number(payload.monthlyFeeAmount || 15000);
+      const studentLimit = Number(payload.studentLimit || 300);
+
+      const newClient = {
+        clientId,
+        instituteName,
+        ownerEmail: email,
+        ownerPass: password,
+        whatsapp: String(payload.whatsapp || ''),
+        planName: String(payload.planName || 'Pro Coaching'),
+        studentLimit,
+        monthlyFee: `PKR ${monthlyFeeAmount.toLocaleString()}`,
+        monthlyFeeAmount,
+        status: String(payload.status || 'Active'),
+        billingStatus: String(payload.billingStatus || 'Paid'),
+        trialDaysLeft: String(payload.status || 'Active') === 'Trial' ? 4 : 0,
+      };
+
+      sys.clients.push(newClient);
+
+      if (email) {
+        const existingUser = await User.findOne({ email });
+        if (!existingUser) {
+          await User.create({
+            name: instituteName,
+            email,
+            password,
+            role: 'ClientAdmin',
+            workspaceId: clientId,
+          });
+        }
+      }
+
+      await CoachingData.findOneAndUpdate(
+        { workspaceId: clientId },
+        {
+          $setOnInsert: {
+            workspaceId: clientId,
+            instituteName,
+            planName: newClient.planName,
+            studentLimit,
+          },
+        },
+        { upsert: true, new: true }
+      );
+
+      sys.activityLogs.push({
+        time: new Date().toISOString(),
+        actor: 'Owner',
+        action: `Created client: ${instituteName}`,
+        ip,
+      });
+    } else if (action === 'SET_CLIENT_STATUS') {
+      sys.clients = sys.clients.map((c: any) =>
+        c.clientId === payload.clientId ? { ...c, status: payload.status } : c
+      );
+    } else if (action === 'TOGGLE_BILLING_STATUS') {
+      sys.clients = sys.clients.map((c: any) =>
+        c.clientId === payload.clientId
+          ? { ...c, billingStatus: c.billingStatus === 'Paid' ? 'Unpaid' : 'Paid' }
+          : c
+      );
+    } else if (action === 'UPDATE_PLAN_LIMIT') {
+      sys.clients = sys.clients.map((c: any) =>
+        c.clientId === payload.clientId
+          ? {
+              ...c,
+              planName: payload.planName || c.planName,
+              studentLimit: Number(payload.studentLimit || c.studentLimit),
+            }
+          : c
+      );
+    } else if (action === 'EXTEND_GLOBAL_TRIAL') {
+      sys.trialExtraDays = Number(sys.trialExtraDays || 0) + Number(payload.days || 2);
+    } else if (action === 'TOGGLE_TRIAL_KILL') {
+      sys.trialKilled = !sys.trialKilled;
+    } else if (action === 'EXTEND_CLIENT_TRIAL') {
+      const addDays = Number(payload.days || 4);
+      sys.clients = sys.clients.map((c: any) =>
+        c.clientId === payload.clientId
+          ? { ...c, trialDaysLeft: Number(c.trialDaysLeft || 0) + addDays }
+          : c
+      );
+    } else if (action === 'RESET_TRIAL_IPS') {
+      sys.trialIpRegistry = [];
+    } else if (action === 'SEND_ANNOUNCEMENT') {
+      sys.announcements.unshift({
+        id: 'ann_' + Date.now(),
+        title: String(payload.title || 'Notice'),
+        message: String(payload.message || ''),
+        date: new Date().toISOString().slice(0, 10),
+      });
+    } else {
+      return NextResponse.json({ ok: false, message: 'Unknown owner action' }, { status: 400 });
+    }
+
+    sys.markModified('clients');
+    sys.markModified('activityLogs');
+    sys.markModified('announcements');
+    sys.markModified('trialIpRegistry');
+    await sys.save();
+
+    const workspacesCount = await CoachingData.countDocuments();
+    return NextResponse.json({
+      ok: true,
+      sys,
+      workspacesCount,
     });
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, message: err?.message || 'Owner action error' }, { status: 500 });
   }
-
-  sys.activityLogs.push({
-    time: new Date().toLocaleString(),
-    actor: 'Owner (Abdullah)',
-    action: `${action} (${payload?.clientId || payload?.title || ''})`,
-    ip,
-  });
-  if (sys.activityLogs.length > 50) sys.activityLogs = sys.activityLogs.slice(-50);
-
-  await sys.save();
-  const allWorkspaces = await CoachingData.find({});
-  return NextResponse.json({ ok: true, sys, workspacesCount: allWorkspaces.length });
 }

@@ -4,15 +4,43 @@ import SystemState from '@/models/SystemState';
 import User from '@/models/User';
 import CoachingData from '@/models/CoachingData';
 
+async function getOrCreateGlobalSystemState() {
+  let sys = await SystemState.findOne({ key: 'global' });
+  if (!sys) {
+    sys = await SystemState.findOne({});
+  }
+  if (!sys) {
+    sys = await SystemState.create({ key: 'global' });
+  }
+  return sys;
+}
+
+export async function GET() {
+  try {
+    await connectDB();
+    const sys = await getOrCreateGlobalSystemState();
+    const workspacesCount = await CoachingData.countDocuments();
+
+    return NextResponse.json({
+      ok: true,
+      sys,
+      systemState: sys,
+      workspacesCount,
+    });
+  } catch (err: any) {
+    console.error('OWNER_GET_ERROR:', err);
+    return NextResponse.json(
+      { ok: false, message: err?.message || 'Failed to load owner data' },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     await connectDB();
     const { action, payload } = await req.json();
-
-    let sys = await SystemState.findOne({ key: 'global' });
-    if (!sys) {
-      sys = await SystemState.create({ key: 'global' });
-    }
+    const sys = await getOrCreateGlobalSystemState();
 
     if (action === 'CREATE_CLIENT') {
       const {
@@ -152,6 +180,15 @@ export async function POST(req: NextRequest) {
       );
       sys.markModified('clients');
       await sys.save();
+    } else if (action === 'TOGGLE_BILLING_STATUS') {
+      const { clientId } = payload || {};
+      sys.clients = (sys.clients || []).map((c: any) =>
+        c.clientId === clientId
+          ? { ...c, billingStatus: c.billingStatus === 'Paid' ? 'Unpaid' : 'Paid' }
+          : c
+      );
+      sys.markModified('clients');
+      await sys.save();
     } else if (action === 'EXTEND_CLIENT_TRIAL') {
       const { clientId, days } = payload || {};
       const addDays = Number(days || 4);
@@ -168,21 +205,33 @@ export async function POST(req: NextRequest) {
     } else if (action === 'EXTEND_GLOBAL_TRIAL') {
       sys.trialExtraDays = Number(sys.trialExtraDays || 0) + Number(payload?.days || 4);
       await sys.save();
-    } else if (action === 'POST_ANNOUNCEMENT') {
+    } else if (action === 'RESET_TRIAL_IPS') {
+      sys.trialIpRegistry = [];
+      sys.markModified('trialIpRegistry');
+      await sys.save();
+    } else if (action === 'SEND_ANNOUNCEMENT') {
+      const title = String(payload?.title || 'Notice').trim();
       const msg = String(payload?.message || '').trim();
       if (msg) {
         sys.announcements = Array.isArray(sys.announcements) ? sys.announcements : [];
         sys.announcements.unshift({
           id: `ann_${Date.now()}`,
+          title,
           message: msg,
-          createdAt: new Date().toISOString(),
+          date: new Date().toISOString().slice(0, 10),
         });
         sys.markModified('announcements');
         await sys.save();
       }
     }
 
-    return NextResponse.json({ ok: true, systemState: sys });
+    const workspacesCount = await CoachingData.countDocuments();
+    return NextResponse.json({
+      ok: true,
+      sys,
+      systemState: sys,
+      workspacesCount,
+    });
   } catch (err: any) {
     console.error('OWNER_ROUTE_ERROR:', err);
     return NextResponse.json(

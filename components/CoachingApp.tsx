@@ -75,7 +75,7 @@ export default function CoachingApp() {
   const [editStuPhone, setEditStuPhone] = useState('');
 
   const [batchName, setBatchName] = useState('');
-  const [batchTeacher, setBatchTeacher] = useState('');
+  const [batchTeacherId, setBatchTeacherId] = useState('');
   const [batchSchedule, setBatchSchedule] = useState('');
   const [batchFee, setBatchFee] = useState('5000');
 
@@ -103,7 +103,7 @@ export default function CoachingApp() {
   const [doubtQuestion, setDoubtQuestion] = useState('');
   const [doubtReplyText, setDoubtReplyText] = useState<{ [id: string]: string }>({});
 
-  const [leaveTeacherName, setLeaveTeacherName] = useState('');
+  const [leaveTeacherId, setLeaveTeacherId] = useState('');
   const [leaveDate, setLeaveDate] = useState('2026-11-26');
   const [leaveReason, setLeaveReason] = useState('');
 
@@ -1438,14 +1438,16 @@ export default function CoachingApp() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!batchName.trim()) return;
+                const chosenTeacher = teachers.find((t: any) => t.id === batchTeacherId);
                 sendCoachingAction('ADD_BATCH', {
                   name: batchName.trim(),
-                  teacher: batchTeacher.trim(),
+                  teacherId: chosenTeacher?.id || '',
+                  teacher: chosenTeacher?.name || '',
                   schedule: batchSchedule.trim(),
                   fee: Number(batchFee || 0),
                 });
                 setBatchName('');
-                setBatchTeacher('');
+                setBatchTeacherId('');
                 setBatchSchedule('');
               }}
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
@@ -1458,13 +1460,18 @@ export default function CoachingApp() {
                 placeholder="Batch Name"
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
-              <input
-                type="text"
-                value={batchTeacher}
-                onChange={(e) => setBatchTeacher(e.target.value)}
-                placeholder="Teacher Name"
+              <select
+                value={batchTeacherId}
+                onChange={(e) => setBatchTeacherId(e.target.value)}
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
+              >
+                <option value="">Select Teacher</option>
+                {teachers.map((t: any) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} {t.subject ? `(${t.subject})` : ''}
+                  </option>
+                ))}
+              </select>
               <input
                 type="text"
                 value={batchSchedule}
@@ -1488,19 +1495,24 @@ export default function CoachingApp() {
             </form>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {batches.map((b: any) => (
-                <div
-                  key={b.id}
-                  className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-1"
-                >
-                  <div className="font-bold text-sm">{b.name}</div>
-                  <div className="text-xs text-slate-300">Teacher: {b.teacher || '-'}</div>
-                  <div className="text-xs text-slate-400">Schedule: {b.schedule || '-'}</div>
-                  <div className="text-xs text-emerald-400">
-                    Fee: PKR {Number(b.fee || 0).toLocaleString()}
+              {batches.map((b: any) => {
+                const matchedTeacher = teachers.find((t: any) => t.id === b.teacherId);
+                return (
+                  <div
+                    key={b.id}
+                    className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-1"
+                  >
+                    <div className="font-bold text-sm">{b.name}</div>
+                    <div className="text-xs text-slate-300">
+                      Teacher: {matchedTeacher?.name || b.teacher || '-'}
+                    </div>
+                    <div className="text-xs text-slate-400">Schedule: {b.schedule || '-'}</div>
+                    <div className="text-xs text-emerald-400">
+                      Fee: PKR {Number(b.fee || 0).toLocaleString()}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -1642,10 +1654,10 @@ export default function CoachingApp() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const chosenStudent = students.find((s: any) => s.id === feeStudentId);
                 sendCoachingAction('ADD_CHALLAN', {
-                  studentId: feeStudentId,
-                  studentName:
-                    students.find((s: any) => s.id === feeStudentId)?.name || 'General Student',
+                  studentId: chosenStudent?.id || feeStudentId || '',
+                  studentName: chosenStudent?.name || 'General Student',
                   month: feeMonth,
                   amount: Number(feeAmount || 0),
                   dueDate: feeDueDate,
@@ -1662,7 +1674,7 @@ export default function CoachingApp() {
                 <option value="">Select Student</option>
                 {students.map((s: any) => (
                   <option key={s.id} value={s.id}>
-                    {s.name}
+                    {s.name} {s.batch ? `(${s.batch})` : ''}
                   </option>
                 ))}
               </select>
@@ -1704,25 +1716,30 @@ export default function CoachingApp() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
-                  {challans.map((c: any) => (
-                    <tr key={c.id}>
-                      <td className="p-3.5 font-semibold">{c.studentName || 'Student'}</td>
-                      <td className="p-3.5">{c.month}</td>
-                      <td className="p-3.5">PKR {Number(c.amount || 0).toLocaleString()}</td>
-                      <td className="p-3.5">{c.status}</td>
-                      <td className="p-3.5">
-                        {c.status !== 'Paid' && (
-                          <button
-                            type="button"
-                            onClick={() => sendCoachingAction('MARK_CHALLAN_PAID', { id: c.id })}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600/25 text-emerald-300 whitespace-nowrap"
-                          >
-                            Mark Paid
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {challans.map((c: any) => {
+                    const matchedStudent = students.find((s: any) => s.id === c.studentId);
+                    return (
+                      <tr key={c.id}>
+                        <td className="p-3.5 font-semibold">
+                          {matchedStudent?.name || c.studentName || 'Student'}
+                        </td>
+                        <td className="p-3.5">{c.month}</td>
+                        <td className="p-3.5">PKR {Number(c.amount || 0).toLocaleString()}</td>
+                        <td className="p-3.5">{c.status}</td>
+                        <td className="p-3.5">
+                          {c.status !== 'Paid' && (
+                            <button
+                              type="button"
+                              onClick={() => sendCoachingAction('MARK_CHALLAN_PAID', { id: c.id })}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600/25 text-emerald-300 whitespace-nowrap"
+                            >
+                              Mark Paid
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1736,18 +1753,31 @@ export default function CoachingApp() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!testTitle.trim()) return;
+                const chosenStudent = students.find((s: any) => s.id === testStudentId);
                 sendCoachingAction('ADD_TEST', {
                   title: testTitle.trim(),
                   subject: testSubject,
-                  studentId: testStudentId,
-                  studentName: students.find((s: any) => s.id === testStudentId)?.name || 'Student',
+                  studentId: chosenStudent?.id || testStudentId || '',
+                  studentName: chosenStudent?.name || 'Student',
                   obtainedMarks: Number(obtainedMarks || 0),
                   totalMarks: Number(totalMarks || 100),
                 });
                 setTestTitle('');
               }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
+              <select
+                value={testStudentId}
+                onChange={(e) => setTestStudentId(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+              >
+                <option value="">Select Student</option>
+                {students.map((s: any) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} {s.batch ? `(${s.batch})` : ''}
+                  </option>
+                ))}
+              </select>
               <input
                 type="text"
                 required
@@ -1786,17 +1816,23 @@ export default function CoachingApp() {
             </form>
 
             <div className="space-y-2">
-              {tests.map((t: any) => (
-                <div
-                  key={t.id}
-                  className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex flex-wrap justify-between gap-2"
-                >
-                  <span>
-                    <strong>{t.title}</strong> ({t.subject}) — {t.obtainedMarks}/{t.totalMarks}
-                  </span>
-                  <span className="font-bold text-indigo-300 whitespace-nowrap">Grade: {t.grade}</span>
-                </div>
-              ))}
+              {tests.map((t: any) => {
+                const matchedStudent = students.find((s: any) => s.id === t.studentId);
+                return (
+                  <div
+                    key={t.id}
+                    className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex flex-wrap justify-between gap-2"
+                  >
+                    <span>
+                      <strong>{matchedStudent?.name || t.studentName || 'Student'}</strong> —{' '}
+                      <strong>{t.title}</strong> ({t.subject}) — {t.obtainedMarks}/{t.totalMarks}
+                    </span>
+                    <span className="font-bold text-indigo-300 whitespace-nowrap">
+                      Grade: {t.grade}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -1985,27 +2021,34 @@ export default function CoachingApp() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!leaveTeacherName.trim()) return;
+                if (!leaveTeacherId) return;
+                const chosenTeacher = teachers.find((t: any) => t.id === leaveTeacherId);
                 sendCoachingAction('REQUEST_TEACHER_LEAVE', {
                   id: 'lv_' + Date.now(),
-                  teacherName: leaveTeacherName.trim(),
+                  teacherId: chosenTeacher?.id || leaveTeacherId,
+                  teacherName: chosenTeacher?.name || 'Teacher',
                   date: leaveDate,
                   reason: leaveReason.trim(),
                   status: 'Pending',
                 });
-                setLeaveTeacherName('');
+                setLeaveTeacherId('');
                 setLeaveReason('');
               }}
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
-              <input
-                type="text"
+              <select
                 required
-                value={leaveTeacherName}
-                onChange={(e) => setLeaveTeacherName(e.target.value)}
-                placeholder="Teacher Name"
+                value={leaveTeacherId}
+                onChange={(e) => setLeaveTeacherId(e.target.value)}
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
+              >
+                <option value="">Select Teacher</option>
+                {teachers.map((t: any) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} {t.subject ? `(${t.subject})` : ''}
+                  </option>
+                ))}
+              </select>
               <input
                 type="date"
                 value={leaveDate}
@@ -2028,26 +2071,29 @@ export default function CoachingApp() {
             </form>
 
             <div className="space-y-2">
-              {leaves.map((lv: any) => (
-                <div
-                  key={lv.id}
-                  className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex flex-wrap justify-between items-center gap-2"
-                >
-                  <div>
-                    <strong>{lv.teacherName}</strong> ({lv.date}) — {lv.reason} •{' '}
-                    <span>{lv.status}</span>
+              {leaves.map((lv: any) => {
+                const matchedTeacher = teachers.find((t: any) => t.id === lv.teacherId);
+                return (
+                  <div
+                    key={lv.id}
+                    className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex flex-wrap justify-between items-center gap-2"
+                  >
+                    <div>
+                      <strong>{matchedTeacher?.name || lv.teacherName || 'Teacher'}</strong> ({lv.date}) —{' '}
+                      {lv.reason} • <span>{lv.status}</span>
+                    </div>
+                    {lv.status !== 'Approved' && (
+                      <button
+                        type="button"
+                        onClick={() => sendCoachingAction('APPROVE_LEAVE', { id: lv.id })}
+                        className="px-3 py-1 rounded-lg bg-emerald-600/25 text-emerald-300 whitespace-nowrap shrink-0"
+                      >
+                        Approve
+                      </button>
+                    )}
                   </div>
-                  {lv.status !== 'Approved' && (
-                    <button
-                      type="button"
-                      onClick={() => sendCoachingAction('APPROVE_LEAVE', { id: lv.id })}
-                      className="px-3 py-1 rounded-lg bg-emerald-600/25 text-emerald-300 whitespace-nowrap shrink-0"
-                    >
-                      Approve
-                    </button>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

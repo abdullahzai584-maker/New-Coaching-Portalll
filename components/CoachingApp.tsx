@@ -60,7 +60,7 @@ export default function CoachingApp() {
 
   const [activeNav, setActiveNav] = useState<string>('dashboard');
 
-  // Client forms
+  // Student form & edit state
   const [stuName, setStuName] = useState('');
   const [stuFather, setStuFather] = useState('');
   const [stuEmail, setStuEmail] = useState('');
@@ -74,39 +74,68 @@ export default function CoachingApp() {
   const [editStuBatch, setEditStuBatch] = useState('');
   const [editStuPhone, setEditStuPhone] = useState('');
 
+  // Batch form & edit state
   const [batchName, setBatchName] = useState('');
   const [batchTeacherId, setBatchTeacherId] = useState('');
   const [batchSchedule, setBatchSchedule] = useState('');
   const [batchFee, setBatchFee] = useState('5000');
 
+  const [editingBatch, setEditingBatch] = useState<any>(null);
+  const [editBatchName, setEditBatchName] = useState('');
+  const [editBatchTeacherId, setEditBatchTeacherId] = useState('');
+  const [editBatchSchedule, setEditBatchSchedule] = useState('');
+  const [editBatchFee, setEditBatchFee] = useState('5000');
+
+  // Teacher form & edit state
   const [tchName, setTchName] = useState('');
   const [tchSubject, setTchSubject] = useState('');
   const [tchPhone, setTchPhone] = useState('');
   const [tchSalary, setTchSalary] = useState('35000');
 
+  const [editingTeacher, setEditingTeacher] = useState<any>(null);
+  const [editTchName, setEditTchName] = useState('');
+  const [editTchSubject, setEditTchSubject] = useState('');
+  const [editTchPhone, setEditTchPhone] = useState('');
+  const [editTchSalary, setEditTchSalary] = useState('35000');
+
+  // Fee form
   const [feeStudentId, setFeeStudentId] = useState('');
   const [feeMonth, setFeeMonth] = useState('November 2026');
   const [feeAmount, setFeeAmount] = useState('5000');
   const [feeDueDate, setFeeDueDate] = useState('2026-11-10');
 
+  // Exam form
   const [testTitle, setTestTitle] = useState('');
   const [testSubject, setTestSubject] = useState('Physics');
   const [testStudentId, setTestStudentId] = useState('');
   const [obtainedMarks, setObtainedMarks] = useState('85');
   const [totalMarks, setTotalMarks] = useState('100');
 
+  // Syllabus form & edit state
   const [syllabusSubject, setSyllabusSubject] = useState('Mathematics');
   const [syllabusChapter, setSyllabusChapter] = useState('');
   const [syllabusTopic, setSyllabusTopic] = useState('');
 
+  const [editingSyllabus, setEditingSyllabus] = useState<any>(null);
+  const [editSylSubject, setEditSylSubject] = useState('');
+  const [editSylChapter, setEditSylChapter] = useState('');
+  const [editSylTopic, setEditSylTopic] = useState('');
+
+  // Doubt form & edit state
   const [doubtSubject, setDoubtSubject] = useState('Chemistry');
   const [doubtQuestion, setDoubtQuestion] = useState('');
   const [doubtReplyText, setDoubtReplyText] = useState<{ [id: string]: string }>({});
 
+  const [editingDoubt, setEditingDoubt] = useState<any>(null);
+  const [editDbtSubject, setEditDbtSubject] = useState('');
+  const [editDbtQuestion, setEditDbtQuestion] = useState('');
+
+  // Leave form
   const [leaveTeacherId, setLeaveTeacherId] = useState('');
   const [leaveDate, setLeaveDate] = useState('2026-11-26');
   const [leaveReason, setLeaveReason] = useState('');
 
+  // Plan form
   const [selectedPlan, setSelectedPlan] = useState('Pro Coaching');
   const [selectedLimit, setSelectedLimit] = useState(300);
 
@@ -288,8 +317,20 @@ export default function CoachingApp() {
       if (action === 'ADD_BATCH') {
         return { ...current, batches: [...batches, { id: 'bat_' + Date.now(), ...payload }] };
       }
+      if (action === 'EDIT_BATCH') {
+        return {
+          ...current,
+          batches: batches.map((b: any) => (b.id === payload.id ? { ...b, ...payload } : b)),
+        };
+      }
       if (action === 'ADD_TEACHER') {
         return { ...current, teachers: [...teachers, { id: 'tch_' + Date.now(), ...payload }] };
+      }
+      if (action === 'EDIT_TEACHER') {
+        return {
+          ...current,
+          teachers: teachers.map((t: any) => (t.id === payload.id ? { ...t, ...payload } : t)),
+        };
       }
       if (action === 'ADD_CHALLAN') {
         return { ...current, challans: [...challans, { id: 'fee_' + Date.now(), ...payload }] };
@@ -310,6 +351,14 @@ export default function CoachingApp() {
       if (action === 'ADD_SYLLABUS_TOPIC') {
         return { ...current, syllabus: [...syllabus, payload] };
       }
+      if (action === 'EDIT_SYLLABUS_TOPIC') {
+        return {
+          ...current,
+          syllabus: syllabus.map((item: any) =>
+            item.id === payload.id ? { ...item, ...payload } : item
+          ),
+        };
+      }
       if (action === 'TOGGLE_SYLLABUS_TOPIC') {
         return {
           ...current,
@@ -320,6 +369,12 @@ export default function CoachingApp() {
       }
       if (action === 'ADD_DOUBT') {
         return { ...current, doubts: [...doubts, payload] };
+      }
+      if (action === 'EDIT_DOUBT') {
+        return {
+          ...current,
+          doubts: doubts.map((db: any) => (db.id === payload.id ? { ...db, ...payload } : db)),
+        };
       }
       if (action === 'REPLY_DOUBT') {
         return {
@@ -679,7 +734,6 @@ export default function CoachingApp() {
     <div className="min-h-screen flex bg-transparent text-slate-100 overflow-x-hidden">
       <ThreeBackground />
 
-      {/* Mobile Backdrop */}
       {mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen(false)}
@@ -687,7 +741,6 @@ export default function CoachingApp() {
         />
       )}
 
-      {/* Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-40 w-64 shrink-0 bg-slate-950/90 border-r border-slate-800/80 backdrop-blur-md flex flex-col justify-between p-4 transition-transform duration-200 md:static md:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
@@ -763,9 +816,7 @@ export default function CoachingApp() {
         </div>
       </aside>
 
-      {/* Main Content */}
       <main className="relative z-10 flex-1 min-w-0 p-4 md:p-6 overflow-y-auto overflow-x-hidden space-y-5">
-        {/* Top Banner */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-950/75 border border-slate-800/80 px-3.5 sm:px-5 py-3 backdrop-blur-md">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
@@ -815,7 +866,6 @@ export default function CoachingApp() {
           </div>
         </div>
 
-        {/* AI Assistant Drawer */}
         {aiOpen && (
           <div className="rounded-2xl bg-slate-950/85 border border-amber-500/30 p-4 sm:p-5 backdrop-blur-md space-y-3">
             <div className="flex items-center justify-between">
@@ -1494,15 +1544,99 @@ export default function CoachingApp() {
               </button>
             </form>
 
+            {editingBatch && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const chosenTeacher = teachers.find((t: any) => t.id === editBatchTeacherId);
+                  sendCoachingAction('EDIT_BATCH', {
+                    id: editingBatch.id,
+                    name: editBatchName.trim(),
+                    teacherId: chosenTeacher?.id || '',
+                    teacher: chosenTeacher?.name || '',
+                    schedule: editBatchSchedule.trim(),
+                    fee: Number(editBatchFee || 0),
+                  });
+                  setEditingBatch(null);
+                }}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/40"
+              >
+                <input
+                  type="text"
+                  required
+                  value={editBatchName}
+                  onChange={(e) => setEditBatchName(e.target.value)}
+                  placeholder="Batch Name"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <select
+                  value={editBatchTeacherId}
+                  onChange={(e) => setEditBatchTeacherId(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                >
+                  <option value="">Select Teacher</option>
+                  {teachers.map((t: any) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} {t.subject ? `(${t.subject})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={editBatchSchedule}
+                  onChange={(e) => setEditBatchSchedule(e.target.value)}
+                  placeholder="Schedule"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <input
+                  type="number"
+                  value={editBatchFee}
+                  onChange={(e) => setEditBatchFee(e.target.value)}
+                  placeholder="Fee"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="px-3 py-2 rounded-xl bg-emerald-600 text-xs font-semibold whitespace-nowrap"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingBatch(null)}
+                    className="px-3 py-2 rounded-xl bg-slate-800 text-xs whitespace-nowrap"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {batches.map((b: any) => {
                 const matchedTeacher = teachers.find((t: any) => t.id === b.teacherId);
                 return (
                   <div
                     key={b.id}
-                    className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-1"
+                    className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-1.5"
                   >
-                    <div className="font-bold text-sm">{b.name}</div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="font-bold text-sm">{b.name}</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingBatch(b);
+                          setEditBatchName(b.name || '');
+                          setEditBatchTeacherId(matchedTeacher?.id || b.teacherId || '');
+                          setEditBatchSchedule(b.schedule || '');
+                          setEditBatchFee(String(b.fee ?? 5000));
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                      >
+                        <Pencil className="w-3 h-3" /> Edit
+                      </button>
+                    </div>
                     <div className="text-xs text-slate-300">
                       Teacher: {matchedTeacher?.name || b.teacher || '-'}
                     </div>
@@ -1621,6 +1755,60 @@ export default function CoachingApp() {
               </button>
             </form>
 
+            {editingSyllabus && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  sendCoachingAction('EDIT_SYLLABUS_TOPIC', {
+                    id: editingSyllabus.id,
+                    subject: editSylSubject.trim(),
+                    chapter: editSylChapter.trim(),
+                    topic: editSylTopic.trim(),
+                  });
+                  setEditingSyllabus(null);
+                }}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/40"
+              >
+                <input
+                  type="text"
+                  value={editSylSubject}
+                  onChange={(e) => setEditSylSubject(e.target.value)}
+                  placeholder="Subject"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  value={editSylChapter}
+                  onChange={(e) => setEditSylChapter(e.target.value)}
+                  placeholder="Chapter"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  required
+                  value={editSylTopic}
+                  onChange={(e) => setEditSylTopic(e.target.value)}
+                  placeholder="Topic Name"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="px-3 py-2 rounded-xl bg-emerald-600 text-xs font-semibold whitespace-nowrap"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingSyllabus(null)}
+                    className="px-3 py-2 rounded-xl bg-slate-800 text-xs whitespace-nowrap"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
             <div className="space-y-2">
               {syllabus.map((item: any) => (
                 <div
@@ -1629,19 +1817,36 @@ export default function CoachingApp() {
                 >
                   <div className="min-w-0">
                     <strong>{item.topic}</strong> —{' '}
-                    <span className="text-slate-400">{item.subject}</span>
+                    <span className="text-slate-400">
+                      {item.subject}
+                      {item.chapter ? ` • ${item.chapter}` : ''}
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => sendCoachingAction('TOGGLE_SYLLABUS_TOPIC', { id: item.id })}
-                    className={`px-3 py-1 rounded-lg font-medium whitespace-nowrap shrink-0 ${
-                      item.completed
-                        ? 'bg-emerald-600/25 text-emerald-300'
-                        : 'bg-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {item.completed ? 'Completed' : 'Pending'}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSyllabus(item);
+                        setEditSylSubject(item.subject || '');
+                        setEditSylChapter(item.chapter || '');
+                        setEditSylTopic(item.topic || '');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Pencil className="w-3 h-3" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => sendCoachingAction('TOGGLE_SYLLABUS_TOPIC', { id: item.id })}
+                      className={`px-3 py-1 rounded-lg font-medium whitespace-nowrap ${
+                        item.completed
+                          ? 'bg-emerald-600/25 text-emerald-300'
+                          : 'bg-slate-800 text-slate-300'
+                      }`}
+                    >
+                      {item.completed ? 'Completed' : 'Pending'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -1877,14 +2082,73 @@ export default function CoachingApp() {
               </button>
             </form>
 
+            {editingDoubt && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  sendCoachingAction('EDIT_DOUBT', {
+                    id: editingDoubt.id,
+                    subject: editDbtSubject.trim(),
+                    question: editDbtQuestion.trim(),
+                  });
+                  setEditingDoubt(null);
+                }}
+                className="flex flex-col sm:flex-row gap-2.5 p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/40"
+              >
+                <input
+                  type="text"
+                  value={editDbtSubject}
+                  onChange={(e) => setEditDbtSubject(e.target.value)}
+                  placeholder="Subject"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  required
+                  value={editDbtQuestion}
+                  onChange={(e) => setEditDbtQuestion(e.target.value)}
+                  placeholder="Question"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <div className="flex gap-2 shrink-0">
+                  <button
+                    type="submit"
+                    className="px-3 py-2 rounded-xl bg-emerald-600 text-xs font-semibold whitespace-nowrap"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingDoubt(null)}
+                    className="px-3 py-2 rounded-xl bg-slate-800 text-xs whitespace-nowrap"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
             <div className="space-y-2.5">
               {doubts.map((db: any) => (
                 <div
                   key={db.id}
                   className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-2"
                 >
-                  <div>
-                    <strong>[{db.subject}]</strong> {db.question}
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <strong>[{db.subject}]</strong> {db.question}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingDoubt(db);
+                        setEditDbtSubject(db.subject || '');
+                        setEditDbtQuestion(db.question || '');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                    >
+                      <Pencil className="w-3 h-3" /> Edit
+                    </button>
                   </div>
                   {db.reply && <div className="text-emerald-300">Reply: {db.reply}</div>}
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -1997,13 +2261,90 @@ export default function CoachingApp() {
               </button>
             </form>
 
+            {editingTeacher && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  sendCoachingAction('EDIT_TEACHER', {
+                    id: editingTeacher.id,
+                    name: editTchName.trim(),
+                    subject: editTchSubject.trim(),
+                    phone: editTchPhone.trim(),
+                    salary: Number(editTchSalary || 0),
+                  });
+                  setEditingTeacher(null);
+                }}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/40"
+              >
+                <input
+                  type="text"
+                  required
+                  value={editTchName}
+                  onChange={(e) => setEditTchName(e.target.value)}
+                  placeholder="Teacher Name"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  value={editTchSubject}
+                  onChange={(e) => setEditTchSubject(e.target.value)}
+                  placeholder="Subject"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  value={editTchPhone}
+                  onChange={(e) => setEditTchPhone(e.target.value)}
+                  placeholder="Phone"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <input
+                  type="number"
+                  value={editTchSalary}
+                  onChange={(e) => setEditTchSalary(e.target.value)}
+                  placeholder="Salary"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="px-3 py-2 rounded-xl bg-emerald-600 text-xs font-semibold whitespace-nowrap"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingTeacher(null)}
+                    className="px-3 py-2 rounded-xl bg-slate-800 text-xs whitespace-nowrap"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {teachers.map((t: any) => (
                 <div
                   key={t.id}
-                  className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-1"
+                  className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-1.5"
                 >
-                  <div className="font-bold text-sm">{t.name}</div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="font-bold text-sm">{t.name}</div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingTeacher(t);
+                        setEditTchName(t.name || '');
+                        setEditTchSubject(t.subject || '');
+                        setEditTchPhone(t.phone || '');
+                        setEditTchSalary(String(t.salary ?? 35000));
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                    >
+                      <Pencil className="w-3 h-3" /> Edit
+                    </button>
+                  </div>
                   <div className="text-slate-300">Subject: {t.subject || '-'}</div>
                   <div className="text-slate-400">Phone: {t.phone || '-'}</div>
                   <div className="text-emerald-400">

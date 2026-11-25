@@ -20,6 +20,8 @@ import {
   Printer,
   Sparkles,
   Pencil,
+  Trash2,
+  Eye,
   AlertTriangle,
   HelpCircle,
   UserMinus,
@@ -43,6 +45,7 @@ interface SessionUser {
 
 export default function CoachingApp() {
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [ownerAccount, setOwnerAccount] = useState<SessionUser | null>(null);
   const [data, setData] = useState<any>(null);
   const [ownerSys, setOwnerSys] = useState<any>(null);
   const [workspacesCount, setWorkspacesCount] = useState<number>(0);
@@ -179,9 +182,12 @@ export default function CoachingApp() {
     try {
       const r = await fetch('/api/owner');
       const j = await r.json();
-      if (j.ok && j.sys) {
-        setOwnerSys(j.sys);
-        setWorkspacesCount(j.workspacesCount || 0);
+      const sysObj = j.sys || j.systemState;
+      if (j.ok && sysObj) {
+        setOwnerSys(sysObj);
+        if (typeof j.workspacesCount === 'number') {
+          setWorkspacesCount(j.workspacesCount);
+        }
       }
     } catch {
       // ignore network error
@@ -198,6 +204,7 @@ export default function CoachingApp() {
           setData(json.data);
           setAnnouncements(json.announcements || []);
           if (checkOwnerRole(json.user.role)) {
+            setOwnerAccount(json.user);
             setActiveNav('owner_clients');
             await loadOwnerData();
           } else {
@@ -246,9 +253,11 @@ export default function CoachingApp() {
       setAnnouncements(json.announcements || []);
       setMobileMenuOpen(false);
       if (checkOwnerRole(json.user.role)) {
+        setOwnerAccount(json.user);
         setActiveNav('owner_clients');
         await loadOwnerData();
       } else {
+        setOwnerAccount(null);
         setActiveNav('dashboard');
       }
       notify(`Welcome, ${json.user.name}!`);
@@ -266,12 +275,88 @@ export default function CoachingApp() {
       // ignore
     }
     setUser(null);
+    setOwnerAccount(null);
     setData(null);
     setOwnerSys(null);
     setEmail('');
     setPassword('');
     setMobileMenuOpen(false);
     notify('Logged out');
+  };
+
+  const handlePreviewClient = async (client: any) => {
+    if (!client?.clientId) return;
+    if (user && checkOwnerRole(user.role)) {
+      setOwnerAccount(user);
+    }
+    try {
+      const res = await fetch('/api/owner', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'PREVIEW_CLIENT',
+          payload: { clientId: client.clientId },
+        }),
+      });
+      const json = await res.json();
+      if (json.ok && json.previewUser) {
+        setUser(json.previewUser);
+        setData(
+          json.previewData || {
+            workspaceId: client.clientId,
+            instituteName: client.instituteName,
+            planName: client.planName,
+            studentLimit: client.studentLimit,
+          }
+        );
+        setAnnouncements(json.announcements || []);
+        setActiveNav('dashboard');
+        setMobileMenuOpen(false);
+        notify(`Previewing ${client.instituteName}`);
+        return;
+      }
+    } catch {
+      // fallback below
+    }
+
+    setUser({
+      id: client.clientId,
+      name: client.instituteName || client.ownerEmail || 'Client Preview',
+      email: client.ownerEmail || '',
+      role: 'ClientAdmin',
+      workspaceId: client.clientId,
+      isTrial: client.status === 'Trial',
+    });
+    setData({
+      workspaceId: client.clientId,
+      instituteName: client.instituteName,
+      planName: client.planName,
+      studentLimit: client.studentLimit,
+    });
+    setActiveNav('dashboard');
+    setMobileMenuOpen(false);
+    notify(`Previewing ${client.instituteName}`);
+  };
+
+  const handleExitPreviewToOwner = async () => {
+    if (!ownerAccount) return;
+    try {
+      await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: ownerAccount.email,
+          password: password || undefined,
+        }),
+      }).catch(() => {});
+    } catch {
+      // ignore
+    }
+    setUser(ownerAccount);
+    setActiveNav('owner_clients');
+    setMobileMenuOpen(false);
+    await loadOwnerData();
+    notify('Returned to Owner Portal');
   };
 
   const sendCoachingAction = async (action: string, payload: any) => {
@@ -484,6 +569,12 @@ export default function CoachingApp() {
                 }
               : c
           ),
+        };
+      }
+      if (action === 'DELETE_CLIENT') {
+        return {
+          ...current,
+          clients: clients.filter((c: any) => c.clientId !== payload.clientId),
         };
       }
       if (action === 'SET_CLIENT_STATUS') {
@@ -802,7 +893,13 @@ export default function CoachingApp() {
               <div className="min-w-0">
                 <div className="text-sm font-bold truncate">{user.name}</div>
                 <div className="text-[10px] uppercase tracking-wider text-indigo-400 font-semibold truncate">
-                  {isOwner ? 'OWNER' : user.isTrial ? 'TRIAL ADMIN' : user.role.toUpperCase()}
+                  {isOwner
+                    ? 'OWNER'
+                    : ownerAccount
+                    ? 'CLIENT PREVIEW'
+                    : user.isTrial
+                    ? 'TRIAL ADMIN'
+                    : user.role.toUpperCase()}
                 </div>
               </div>
             </div>
@@ -864,6 +961,21 @@ export default function CoachingApp() {
       </aside>
 
       <main className="relative z-10 flex-1 min-w-0 p-4 md:p-6 overflow-y-auto overflow-x-hidden space-y-5">
+        {!isOwner && ownerAccount && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-indigo-950/60 border border-indigo-500/40 px-4 py-2.5 text-xs backdrop-blur-md">
+            <div>
+              <strong>Owner Preview Mode:</strong> Aap abhi <strong>{user.name}</strong> ({user.workspaceId}) ki portal dekh rahe hain.
+            </div>
+            <button
+              type="button"
+              onClick={handleExitPreviewToOwner}
+              className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold whitespace-nowrap"
+            >
+              Back to Owner Portal
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-950/75 border border-slate-800/80 px-3.5 sm:px-5 py-3 backdrop-blur-md">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
@@ -1122,14 +1234,14 @@ export default function CoachingApp() {
             )}
 
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[600px]">
+              <table className="w-full text-left text-xs min-w-[660px]">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
                     <th className="p-3.5">Institute</th>
                     <th className="p-3.5">Email / Pass</th>
                     <th className="p-3.5">Plan & Limit</th>
                     <th className="p-3.5">Status</th>
-                    <th className="p-3.5">Change Status</th>
+                    <th className="p-3.5">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
@@ -1155,6 +1267,14 @@ export default function CoachingApp() {
                           </span>
                         </td>
                         <td className="p-3.5 flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handlePreviewClient(c)}
+                            className="px-2.5 py-1 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/40 text-cyan-200 inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Eye className="w-3 h-3" /> Preview Portal
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => {
@@ -1204,6 +1324,16 @@ export default function CoachingApp() {
                               Permanent
                             </span>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              sendOwnerAction('DELETE_CLIENT', { clientId: c.clientId })
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Trash2 className="w-3 h-3" /> Delete
+                          </button>
                         </td>
                       </tr>
                     ))

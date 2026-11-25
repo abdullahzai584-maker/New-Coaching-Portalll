@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
     if (!apiKey) {
       return NextResponse.json({
         ok: true,
@@ -118,6 +118,15 @@ export async function POST(req: NextRequest) {
     );
 
     const data = await response.json();
+
+    if (!response.ok) {
+      const apiErrMsg = data?.error?.message || `Gemini API error (${response.status})`;
+      return NextResponse.json({
+        ok: true,
+        reply: `AI Error: ${apiErrMsg}`,
+      });
+    }
+
     const replyText =
       data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
       'No response received from AI.';

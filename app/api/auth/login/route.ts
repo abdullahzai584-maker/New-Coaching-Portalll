@@ -7,6 +7,21 @@ import CoachingData from '@/models/CoachingData';
 import SystemState from '@/models/SystemState';
 import { getClientIp } from '@/lib/getIp';
 
+const PERMANENT_CLIENT = {
+  clientId: 'client_miss_muzna',
+  instituteName: 'Miss Muzna Coaching Academy',
+  ownerName: 'Miss Muzna',
+  ownerEmail: 'missmuzna@ourcoaching.pk',
+  ownerPass: 'missmuzna123',
+  planName: 'Pro Coaching',
+  studentLimit: 300,
+  monthlyFee: 'PKR 15,000',
+  monthlyFeeAmount: 15000,
+  status: 'Active',
+  billingStatus: 'Paid',
+  trialDaysLeft: 0,
+};
+
 function signSession(payload: object, secret: string) {
   const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(data).digest('base64url');
@@ -58,6 +73,58 @@ async function createWorkspaceSafe(doc: Record<string, any>) {
   }
 }
 
+async function ensurePermanentClientSeed(sys: any) {
+  sys.clients = Array.isArray(sys.clients) ? sys.clients : [];
+  const existingIndex = sys.clients.findIndex(
+    (c: any) =>
+      String(c?.ownerEmail || '').trim().toLowerCase() === PERMANENT_CLIENT.ownerEmail ||
+      String(c?.clientId || '').trim() === PERMANENT_CLIENT.clientId
+  );
+
+  if (existingIndex === -1) {
+    sys.clients.push({
+      clientId: PERMANENT_CLIENT.clientId,
+      instituteName: PERMANENT_CLIENT.instituteName,
+      ownerEmail: PERMANENT_CLIENT.ownerEmail,
+      ownerPass: PERMANENT_CLIENT.ownerPass,
+      whatsapp: '',
+      planName: PERMANENT_CLIENT.planName,
+      studentLimit: PERMANENT_CLIENT.studentLimit,
+      monthlyFee: PERMANENT_CLIENT.monthlyFee,
+      monthlyFeeAmount: PERMANENT_CLIENT.monthlyFeeAmount,
+      status: PERMANENT_CLIENT.status,
+      billingStatus: PERMANENT_CLIENT.billingStatus,
+      trialDaysLeft: PERMANENT_CLIENT.trialDaysLeft,
+    });
+    sys.markModified('clients');
+    await sys.save();
+  }
+
+  const existingUser = await User.findOne({ email: PERMANENT_CLIENT.ownerEmail });
+  if (!existingUser) {
+    await User.create({
+      name: PERMANENT_CLIENT.ownerName,
+      email: PERMANENT_CLIENT.ownerEmail,
+      password: PERMANENT_CLIENT.ownerPass,
+      role: 'ClientAdmin',
+      workspaceId: PERMANENT_CLIENT.clientId,
+    }).catch(() => {});
+  }
+
+  const existingWorkspace = await CoachingData.findOne({
+    workspaceId: PERMANENT_CLIENT.clientId,
+  });
+  if (!existingWorkspace) {
+    await createWorkspaceSafe({
+      workspaceId: PERMANENT_CLIENT.clientId,
+      tenantId: PERMANENT_CLIENT.clientId,
+      instituteName: PERMANENT_CLIENT.instituteName,
+      planName: PERMANENT_CLIENT.planName,
+      studentLimit: PERMANENT_CLIENT.studentLimit,
+    }).catch(() => {});
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     await connectDB();
@@ -74,6 +141,8 @@ export async function POST(req: NextRequest) {
     if (!sys) {
       sys = await SystemState.create({ key: 'global' });
     }
+
+    await ensurePermanentClientSeed(sys);
 
     const isTrialAttempt =
       Boolean(trialUsername) ||
@@ -157,21 +226,29 @@ export async function POST(req: NextRequest) {
     }
 
     const dbUser = await User.findOne({ email: emailInput });
-    if (!dbUser) {
+    const matchedClientDoc = (sys.clients || []).find(
+      (c: any) => String(c?.ownerEmail || '').trim().toLowerCase() === emailInput
+    );
+
+    if (!dbUser && !matchedClientDoc) {
       return NextResponse.json({ ok: false, message: 'User not found in database' }, { status: 401 });
     }
 
-    if (emailInput === 'abdullah.owner@ourcoaching.pk' && passwordInput) {
+    if (emailInput === 'abdullah.owner@ourcoaching.pk' && passwordInput && dbUser) {
       dbUser.password = passwordInput;
       dbUser.role = 'PlatformOwner';
       await dbUser.save();
     }
 
-    if (dbUser.password && dbUser.password !== passwordInput) {
+    const expectedPass = dbUser?.password || matchedClientDoc?.ownerPass || '';
+    if (expectedPass && expectedPass !== passwordInput) {
       return NextResponse.json({ ok: false, message: 'Invalid password' }, { status: 401 });
     }
 
-    const clientDoc = (sys.clients || []).find((c: any) => c.clientId === dbUser.workspaceId);
+    const clientDoc =
+      matchedClientDoc ||
+      (sys.clients || []).find((c: any) => c.clientId === dbUser?.workspaceId);
+
     if (clientDoc && (clientDoc.status === 'Suspended' || clientDoc.status === 'Killed')) {
       return NextResponse.json({
         ok: false,
@@ -180,7 +257,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const workspaceId = dbUser.workspaceId || 'default_workspace';
+    const workspaceId = dbUser?.workspaceId || clientDoc?.clientId || 'default_workspace';
     let workspace = await CoachingData.findOne({ workspaceId });
     if (!workspace) {
       workspace = await createWorkspaceSafe({
@@ -192,10 +269,13 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const actorName = dbUser?.name || clientDoc?.instituteName || emailInput;
+    const actorRole = dbUser?.role || 'ClientAdmin';
+
     sys.activityLogs = sys.activityLogs || [];
     sys.activityLogs.push({
       time: new Date().toISOString(),
-      actor: `${dbUser.name} (${dbUser.role})`,
+      actor: `${actorName} (${actorRole})`,
       action: 'Logged in',
       ip,
     });
@@ -203,10 +283,10 @@ export async function POST(req: NextRequest) {
     await sys.save();
 
     const sessionUser = {
-      id: String(dbUser._id),
-      name: dbUser.name,
-      email: dbUser.email,
-      role: dbUser.role,
+      id: dbUser ? String(dbUser._id) : workspaceId,
+      name: actorName,
+      email: emailInput,
+      role: actorRole,
       workspaceId,
       isTrial: false,
     };

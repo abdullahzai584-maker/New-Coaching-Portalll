@@ -145,7 +145,7 @@ export default function CoachingApp() {
   const [aiReply, setAiReply] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
 
-  // Owner forms
+  // Owner forms & edit state
   const [newInstName, setNewInstName] = useState('');
   const [newOwnerEmail, setNewOwnerEmail] = useState('');
   const [newOwnerPass, setNewOwnerPass] = useState('123456');
@@ -157,6 +157,16 @@ export default function CoachingApp() {
   const [annTitle, setAnnTitle] = useState('');
   const [annMsg, setAnnMsg] = useState('');
   const [extraTrialDays, setExtraTrialDays] = useState(2);
+
+  const [editingClient, setEditingClient] = useState<any>(null);
+  const [editInstName, setEditInstName] = useState('');
+  const [editOwnerEmail, setEditOwnerEmail] = useState('');
+  const [editOwnerPass, setEditOwnerPass] = useState('');
+  const [editOwnerPhone, setEditOwnerPhone] = useState('');
+  const [editPlan, setEditPlan] = useState('Pro Coaching');
+  const [editLimit, setEditLimit] = useState(300);
+  const [editFee, setEditFee] = useState(15000);
+  const [editStatus, setEditStatus] = useState('Active');
 
   const checkOwnerRole = (role?: string) => role === 'Owner' || role === 'PlatformOwner';
 
@@ -412,9 +422,12 @@ export default function CoachingApp() {
         body: JSON.stringify({ action, payload }),
       });
       const json = await res.json();
-      if (json.ok && json.sys) {
-        setOwnerSys(json.sys);
-        setWorkspacesCount(json.workspacesCount || 0);
+      const updatedSys = json.sys || json.systemState;
+      if (json.ok && updatedSys) {
+        setOwnerSys(updatedSys);
+        if (typeof json.workspacesCount === 'number') {
+          setWorkspacesCount(json.workspacesCount);
+        }
         notify('Saved!');
         return;
       }
@@ -450,6 +463,28 @@ export default function CoachingApp() {
           trialDaysLeft: (payload.status || 'Active') === 'Trial' ? 4 : 0,
         };
         return { ...current, clients: [...clients, created] };
+      }
+      if (action === 'EDIT_CLIENT') {
+        const feeAmt = Number(payload.monthlyFeeAmount || 15000);
+        return {
+          ...current,
+          clients: clients.map((c: any) =>
+            c.clientId === payload.clientId
+              ? {
+                  ...c,
+                  instituteName: payload.instituteName,
+                  ownerEmail: payload.ownerEmail,
+                  ownerPass: payload.ownerPass,
+                  whatsapp: payload.whatsapp,
+                  planName: payload.planName,
+                  studentLimit: Number(payload.studentLimit || 300),
+                  monthlyFee: `PKR ${feeAmt.toLocaleString()}`,
+                  monthlyFeeAmount: feeAmt,
+                  status: payload.status,
+                }
+              : c
+          ),
+        };
       }
       if (action === 'SET_CLIENT_STATUS') {
         return {
@@ -513,19 +548,31 @@ export default function CoachingApp() {
 
   const askAiAssistant = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!aiPrompt.trim()) return;
+    if (!aiPrompt.trim() || aiLoading) return;
     setAiLoading(true);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
     try {
       const res = await fetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: aiPrompt, role: user?.role }),
+        signal: controller.signal,
+        body: JSON.stringify({
+          prompt: aiPrompt,
+          role: user?.role,
+          workspaceId: user?.workspaceId || '',
+        }),
       });
       const json = await res.json();
       setAiReply(json.reply || json.message || 'No response received.');
-    } catch {
-      setAiReply('AI Assistant is currently unavailable.');
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        setAiReply('AI Error: Request timed out. Please try again.');
+      } else {
+        setAiReply('AI Assistant is currently unavailable.');
+      }
     } finally {
+      clearTimeout(timeoutId);
       setAiLoading(false);
     }
   };
@@ -975,8 +1022,107 @@ export default function CoachingApp() {
               </button>
             </form>
 
+            {editingClient && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!editInstName.trim()) return;
+                  sendOwnerAction('EDIT_CLIENT', {
+                    clientId: editingClient.clientId,
+                    instituteName: editInstName.trim(),
+                    ownerEmail: editOwnerEmail.trim(),
+                    ownerPass: editOwnerPass,
+                    whatsapp: editOwnerPhone.trim(),
+                    planName: editPlan,
+                    studentLimit: Number(editLimit),
+                    monthlyFeeAmount: Number(editFee),
+                    status: editStatus,
+                  });
+                  setEditingClient(null);
+                }}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/40"
+              >
+                <input
+                  type="text"
+                  required
+                  value={editInstName}
+                  onChange={(e) => setEditInstName(e.target.value)}
+                  placeholder="Coaching Name"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <input
+                  type="email"
+                  value={editOwnerEmail}
+                  onChange={(e) => setEditOwnerEmail(e.target.value)}
+                  placeholder="Client Email"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  value={editOwnerPass}
+                  onChange={(e) => setEditOwnerPass(e.target.value)}
+                  placeholder="Password"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  value={editOwnerPhone}
+                  onChange={(e) => setEditOwnerPhone(e.target.value)}
+                  placeholder="WhatsApp"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <select
+                  value={editPlan}
+                  onChange={(e) => setEditPlan(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                >
+                  <option value="Starter Coaching">Starter Coaching</option>
+                  <option value="Pro Coaching">Pro Coaching</option>
+                  <option value="Enterprise Campus">Enterprise Campus</option>
+                </select>
+                <input
+                  type="number"
+                  value={editLimit}
+                  onChange={(e) => setEditLimit(Number(e.target.value))}
+                  placeholder="Student Limit"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <input
+                  type="number"
+                  value={editFee}
+                  onChange={(e) => setEditFee(Number(e.target.value))}
+                  placeholder="Monthly Fee (PKR)"
+                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                />
+                <div className="flex gap-2">
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value)}
+                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Trial">Trial</option>
+                    <option value="Suspended">Suspended</option>
+                  </select>
+                  <button
+                    type="submit"
+                    className="px-3 py-2 rounded-xl bg-emerald-600 text-xs font-semibold whitespace-nowrap"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingClient(null)}
+                    className="px-3 py-2 rounded-xl bg-slate-800 text-xs whitespace-nowrap"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
             <div className="rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[540px]">
+              <table className="w-full text-left text-xs min-w-[600px]">
                 <thead className="border-b border-slate-800 text-slate-400">
                   <tr>
                     <th className="p-3.5">Institute</th>
@@ -1008,7 +1154,25 @@ export default function CoachingApp() {
                             {c.status}
                           </span>
                         </td>
-                        <td className="p-3.5 flex flex-wrap gap-1.5">
+                        <td className="p-3.5 flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingClient(c);
+                              setEditInstName(c.instituteName || '');
+                              setEditOwnerEmail(c.ownerEmail || '');
+                              setEditOwnerPass(c.ownerPass || '');
+                              setEditOwnerPhone(c.whatsapp || '');
+                              setEditPlan(c.planName || 'Pro Coaching');
+                              setEditLimit(Number(c.studentLimit || 300));
+                              setEditFee(Number(c.monthlyFeeAmount || 15000));
+                              setEditStatus(c.status || 'Active');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Pencil className="w-3 h-3" /> Edit
+                          </button>
+
                           <button
                             type="button"
                             onClick={() =>
@@ -1021,15 +1185,25 @@ export default function CoachingApp() {
                           >
                             {c.status === 'Active' ? 'Suspend' : 'Activate'}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              sendOwnerAction('EXTEND_CLIENT_TRIAL', { clientId: c.clientId, days: 4 })
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 whitespace-nowrap"
-                          >
-                            +4 Trial Days
-                          </button>
+
+                          {c.status === 'Trial' ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                sendOwnerAction('EXTEND_CLIENT_TRIAL', {
+                                  clientId: c.clientId,
+                                  days: 4,
+                                })
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 whitespace-nowrap"
+                            >
+                              +4 Trial Days
+                            </button>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 whitespace-nowrap">
+                              Permanent
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))

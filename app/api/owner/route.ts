@@ -1,82 +1,72 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectDB } from '@/lib/mongodb';
 import SystemState from '@/models/SystemState';
-import CoachingData from '@/models/CoachingData';
 import User from '@/models/User';
-import { getClientIp } from '@/lib/getIp';
-
-export async function GET() {
-  try {
-    await connectDB();
-    let sys = await SystemState.findOne({ key: 'global' });
-    if (!sys) {
-      sys = await SystemState.create({ key: 'global' });
-    }
-    const workspacesCount = await CoachingData.countDocuments();
-    return NextResponse.json({
-      ok: true,
-      sys,
-      workspacesCount,
-    });
-  } catch (err: any) {
-    return NextResponse.json({ ok: false, message: err?.message || 'Owner load error' }, { status: 500 });
-  }
-}
+import CoachingData from '@/models/CoachingData';
 
 export async function POST(req: NextRequest) {
   try {
     await connectDB();
-    const body = await req.json();
-    const action = String(body.action || '');
-    const payload = body.payload || {};
-    const ip = getClientIp();
+    const { action, payload } = await req.json();
 
     let sys = await SystemState.findOne({ key: 'global' });
     if (!sys) {
       sys = await SystemState.create({ key: 'global' });
     }
 
-    sys.clients = sys.clients || [];
-    sys.activityLogs = sys.activityLogs || [];
-    sys.announcements = sys.announcements || [];
-    sys.trialIpRegistry = sys.trialIpRegistry || [];
-
     if (action === 'CREATE_CLIENT') {
-      const clientId = 'clt_' + Date.now();
-      const email = String(payload.ownerEmail || '').trim().toLowerCase();
-      const password = String(payload.ownerPass || '123456');
-      const instituteName = String(payload.instituteName || 'Coaching Institute').trim();
-      const monthlyFeeAmount = Number(payload.monthlyFeeAmount || 15000);
-      const studentLimit = Number(payload.studentLimit || 300);
-
-      const newClient = {
-        clientId,
+      const {
         instituteName,
-        ownerEmail: email,
-        ownerPass: password,
-        whatsapp: String(payload.whatsapp || ''),
-        planName: String(payload.planName || 'Pro Coaching'),
+        ownerEmail,
+        ownerPass,
+        whatsapp,
+        planName,
         studentLimit,
-        monthlyFee: `PKR ${monthlyFeeAmount.toLocaleString()}`,
         monthlyFeeAmount,
-        status: String(payload.status || 'Active'),
-        billingStatus: String(payload.billingStatus || 'Paid'),
-        trialDaysLeft: String(payload.status || 'Active') === 'Trial' ? 4 : 0,
-      };
+        status,
+      } = payload || {};
 
-      sys.clients.push(newClient);
+      const cleanEmail = String(ownerEmail || '')
+        .trim()
+        .toLowerCase();
+      const cleanPass = String(ownerPass || '').trim() || 'client123';
+      const feeAmt = Number(monthlyFeeAmount || 15000);
+      const limitNum = Number(studentLimit || 300);
+      const clientStatus = String(status || 'Active');
+      const clientId = `client_${Date.now()}`;
 
-      if (email) {
-        const existingUser = await User.findOne({ email });
-        if (!existingUser) {
-          await User.create({
-            name: instituteName,
-            email,
-            password,
-            role: 'ClientAdmin',
-            workspaceId: clientId,
-          });
-        }
+      sys.clients = Array.isArray(sys.clients) ? sys.clients : [];
+      sys.clients.push({
+        clientId,
+        instituteName: String(instituteName || '').trim(),
+        ownerEmail: cleanEmail,
+        ownerPass: cleanPass,
+        whatsapp: String(whatsapp || '').trim(),
+        planName: String(planName || 'Pro Coaching'),
+        studentLimit: limitNum,
+        monthlyFee: `PKR ${feeAmt.toLocaleString()}`,
+        monthlyFeeAmount: feeAmt,
+        status: clientStatus,
+        billingStatus: clientStatus === 'Trial' ? 'Trial' : 'Paid',
+        trialDaysLeft: clientStatus === 'Trial' ? 4 : 0,
+      });
+      sys.markModified('clients');
+      await sys.save();
+
+      if (cleanEmail) {
+        await User.findOneAndUpdate(
+          { email: cleanEmail },
+          {
+            $set: {
+              name: String(instituteName || cleanEmail).trim(),
+              email: cleanEmail,
+              password: cleanPass,
+              role: 'ClientAdmin',
+              workspaceId: clientId,
+            },
+          },
+          { upsert: true }
+        ).catch(() => {});
       }
 
       await CoachingData.findOneAndUpdate(
@@ -84,77 +74,120 @@ export async function POST(req: NextRequest) {
         {
           $setOnInsert: {
             workspaceId: clientId,
-            instituteName,
-            planName: newClient.planName,
-            studentLimit,
+            tenantId: clientId,
+            instituteName: String(instituteName || '').trim(),
+            planName: String(planName || 'Pro Coaching'),
+            studentLimit: limitNum,
           },
         },
-        { upsert: true, new: true }
-      );
+        { upsert: true }
+      ).catch(() => {});
+    } else if (action === 'EDIT_CLIENT') {
+      const {
+        clientId,
+        instituteName,
+        ownerEmail,
+        ownerPass,
+        whatsapp,
+        planName,
+        studentLimit,
+        monthlyFeeAmount,
+        status,
+      } = payload || {};
 
-      sys.activityLogs.push({
-        time: new Date().toISOString(),
-        actor: 'Owner',
-        action: `Created client: ${instituteName}`,
-        ip,
-      });
+      const idx = (sys.clients || []).findIndex((c: any) => c.clientId === clientId);
+      if (idx !== -1) {
+        const oldClient = sys.clients[idx];
+        const cleanEmail = String(ownerEmail ?? oldClient.ownerEmail ?? '')
+          .trim()
+          .toLowerCase();
+        const cleanPass = String(ownerPass ?? oldClient.ownerPass ?? '');
+        const feeAmt = Number(monthlyFeeAmount ?? oldClient.monthlyFeeAmount ?? 15000);
+        const limitNum = Number(studentLimit ?? oldClient.studentLimit ?? 300);
+        const updatedName = String(instituteName ?? oldClient.instituteName ?? '').trim();
+        const updatedPlan = String(planName ?? oldClient.planName ?? 'Pro Coaching');
+        const updatedStatus = String(status ?? oldClient.status ?? 'Active');
+
+        sys.clients[idx] = {
+          ...oldClient,
+          instituteName: updatedName,
+          ownerEmail: cleanEmail,
+          ownerPass: cleanPass,
+          whatsapp: String(whatsapp ?? oldClient.whatsapp ?? '').trim(),
+          planName: updatedPlan,
+          studentLimit: limitNum,
+          monthlyFee: `PKR ${feeAmt.toLocaleString()}`,
+          monthlyFeeAmount: feeAmt,
+          status: updatedStatus,
+        };
+        sys.markModified('clients');
+        await sys.save();
+
+        await User.updateOne(
+          { workspaceId: clientId },
+          {
+            $set: {
+              name: updatedName,
+              email: cleanEmail,
+              ...(cleanPass ? { password: cleanPass } : {}),
+            },
+          }
+        ).catch(() => {});
+
+        await CoachingData.updateOne(
+          { workspaceId: clientId },
+          {
+            $set: {
+              instituteName: updatedName,
+              planName: updatedPlan,
+              studentLimit: limitNum,
+            },
+          }
+        ).catch(() => {});
+      }
     } else if (action === 'SET_CLIENT_STATUS') {
-      sys.clients = sys.clients.map((c: any) =>
-        c.clientId === payload.clientId ? { ...c, status: payload.status } : c
+      const { clientId, status } = payload || {};
+      sys.clients = (sys.clients || []).map((c: any) =>
+        c.clientId === clientId ? { ...c, status } : c
       );
-    } else if (action === 'TOGGLE_BILLING_STATUS') {
-      sys.clients = sys.clients.map((c: any) =>
-        c.clientId === payload.clientId
-          ? { ...c, billingStatus: c.billingStatus === 'Paid' ? 'Unpaid' : 'Paid' }
-          : c
-      );
-    } else if (action === 'UPDATE_PLAN_LIMIT') {
-      sys.clients = sys.clients.map((c: any) =>
-        c.clientId === payload.clientId
-          ? {
-              ...c,
-              planName: payload.planName || c.planName,
-              studentLimit: Number(payload.studentLimit || c.studentLimit),
-            }
-          : c
-      );
-    } else if (action === 'EXTEND_GLOBAL_TRIAL') {
-      sys.trialExtraDays = Number(sys.trialExtraDays || 0) + Number(payload.days || 2);
-    } else if (action === 'TOGGLE_TRIAL_KILL') {
-      sys.trialKilled = !sys.trialKilled;
+      sys.markModified('clients');
+      await sys.save();
     } else if (action === 'EXTEND_CLIENT_TRIAL') {
-      const addDays = Number(payload.days || 4);
-      sys.clients = sys.clients.map((c: any) =>
-        c.clientId === payload.clientId
+      const { clientId, days } = payload || {};
+      const addDays = Number(days || 4);
+      sys.clients = (sys.clients || []).map((c: any) =>
+        c.clientId === clientId
           ? { ...c, trialDaysLeft: Number(c.trialDaysLeft || 0) + addDays }
           : c
       );
-    } else if (action === 'RESET_TRIAL_IPS') {
-      sys.trialIpRegistry = [];
-    } else if (action === 'SEND_ANNOUNCEMENT') {
-      sys.announcements.unshift({
-        id: 'ann_' + Date.now(),
-        title: String(payload.title || 'Notice'),
-        message: String(payload.message || ''),
-        date: new Date().toISOString().slice(0, 10),
-      });
-    } else {
-      return NextResponse.json({ ok: false, message: 'Unknown owner action' }, { status: 400 });
+      sys.markModified('clients');
+      await sys.save();
+    } else if (action === 'TOGGLE_TRIAL_KILL') {
+      sys.trialKilled = !sys.trialKilled;
+      await sys.save();
+    } else if (action === 'EXTEND_GLOBAL_TRIAL') {
+      sys.trialExtraDays = Number(sys.trialExtraDays || 0) + Number(payload?.days || 4);
+      await sys.save();
+    } else if (action === 'POST_ANNOUNCEMENT') {
+      const msg = String(payload?.message || '').trim();
+      if (msg) {
+        sys.announcements = Array.isArray(sys.announcements) ? sys.announcements : [];
+        sys.announcements.unshift({
+          id: `ann_${Date.now()}`,
+          message: msg,
+          createdAt: new Date().toISOString(),
+        });
+        sys.markModified('announcements');
+        await sys.save();
+      }
     }
 
-    sys.markModified('clients');
-    sys.markModified('activityLogs');
-    sys.markModified('announcements');
-    sys.markModified('trialIpRegistry');
-    await sys.save();
-
-    const workspacesCount = await CoachingData.countDocuments();
-    return NextResponse.json({
-      ok: true,
-      sys,
-      workspacesCount,
-    });
+    return NextResponse.json({ ok: true, systemState: sys });
   } catch (err: any) {
-    return NextResponse.json({ ok: false, message: err?.message || 'Owner action error' }, { status: 500 });
+    console.error('OWNER_ROUTE_ERROR:', err);
+    return NextResponse.json(
+      { ok: false, message: err?.message || 'Owner action failed' },
+      { status: 500 }
+    );
   }
 }

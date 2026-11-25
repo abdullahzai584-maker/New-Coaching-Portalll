@@ -1,39 +1,133 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
+import { connectDB } from '@/lib/mongodb';
+import CoachingData from '@/models/CoachingData';
+
+function verifySession(token: string | undefined, secret: string) {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [data, sig] = parts;
+  const expected = crypto.createHmac('sha256', secret).update(data).digest('base64url');
+  if (sig.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    return JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
 
 export async function POST(req: NextRequest) {
-  const { message, role, stats } = await req.json();
-  const q = (message || '').toLowerCase();
+  try {
+    const body = await req.json();
+    const cleanPrompt = String(body?.prompt || '').trim();
 
-  // Optional Gemini API integration if GEMINI_API_KEY is set
-  if (process.env.GEMINI_API_KEY) {
-    try {
-      const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: `You are Our Coaching AI Assistant. User role: ${role}. Stats: ${JSON.stringify(stats)}. Reply helpfully in Roman Urdu/English concisely to: ${message}` }] }],
-          }),
-        }
+    if (!cleanPrompt) {
+      return NextResponse.json(
+        { ok: false, reply: 'Please enter a prompt.' },
+        { status: 400 }
       );
-      const json = await resp.json();
-      const aiText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (aiText) return NextResponse.json({ reply: aiText });
-    } catch {}
-  }
+    }
 
-  // Fast Built-in Coaching Helper Fallback
-  let reply = `Assalam-o-Alaikum! Main Our Coaching™ AI Assistant hoon. Aap abhi ${role} portal mein hain.`;
-  if (q.includes('ip') || q.includes('attendance') || q.includes('present')) {
-    reply = '📍 IP Attendance Lock: Teacher jab "IP Safety Lock" ON karti hain to coaching WiFi ki IP save ho jati hai. Phir student sirf coaching center aa kar hi apni Present laga sakta hai!';
-  } else if (q.includes('kill') || q.includes('owner')) {
-    reply = '⚡ Owner Kill-Switch: Owner dashboard se kisi bhi unpaid coaching center ka portal 1 click mein lock/unlock kiya ja sakta hai.';
-  } else if (q.includes('fee') || q.includes('challan')) {
-    reply = `💰 Abhi portal mein ${stats?.students || 0} students aur ${stats?.pendingFees || 0} pending fee challans hain. Fees tab se WhatsApp reminder bhi bhej sakte hain.`;
-  } else if (q.includes('trail') || q.includes('trial')) {
-    reply = '⏳ 4-Day Trial: Ek IP address se chahe 15 devices login hon, pehle login ke 4 din baad sab devices automatically lock ho jayenge.';
-  }
+    if (cleanPrompt.length > 1500) {
+      return NextResponse.json(
+        { ok: false, reply: 'Prompt is too long. Please keep it under 1500 characters.' },
+        { status: 400 }
+      );
+    }
 
-  return NextResponse.json({ reply });
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json({
+        ok: true,
+        reply:
+          'AI Assistant is not configured yet. Add GEMINI_API_KEY in environment variables to enable live AI replies.',
+      });
+    }
+
+    const secret = process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
+    const session = verifySession(req.cookies.get('oc_session')?.value, secret);
+    const role = String(session?.role || body?.role || 'User').trim();
+    const workspaceId = String(session?.workspaceId || '').trim();
+
+    let contextSummary = 'Workspace data: Not available (general assistant mode).';
+
+    if (workspaceId) {
+      try {
+        await connectDB();
+        const ws = await CoachingData.findOne({ workspaceId }).lean();
+        if (ws) {
+          const students = Array.isArray((ws as any).students) ? (ws as any).students : [];
+          const batches = Array.isArray((ws as any).batches) ? (ws as any).batches : [];
+          const teachers = Array.isArray((ws as any).teachers) ? (ws as any).teachers : [];
+          const challans = Array.isArray((ws as any).challans) ? (ws as any).challans : [];
+          const syllabus = Array.isArray((ws as any).syllabus) ? (ws as any).syllabus : [];
+
+          const weakCount = students.filter(
+            (s: any) => Number(s?.absentCount || 0) >= 3 || s?.todayAttendance === 'Absent'
+          ).length;
+
+          const pendingFees = challans
+            .filter((c: any) => c?.status !== 'Paid')
+            .reduce((acc: number, c: any) => acc + Number(c?.amount || 0), 0);
+
+          const completedTopics = syllabus.filter((item: any) => Boolean(item?.completed)).length;
+
+          contextSummary = [
+            `Institute: ${(ws as any).instituteName || 'Coaching Institute'}`,
+            `Plan: ${(ws as any).planName || '4-Day Trial'} (Limit: ${(ws as any).studentLimit || 150})`,
+            `Total Students: ${students.length}, Weak/Absent Alerts: ${weakCount}`,
+            `Total Batches: ${batches.length}, Total Teachers: ${teachers.length}`,
+            `Pending Fees: PKR ${pendingFees.toLocaleString()}`,
+            `Syllabus Progress: ${completedTopics}/${syllabus.length} topics completed`,
+          ].join(' | ');
+        }
+      } catch {
+        contextSummary = 'Workspace data: Temporarily unavailable.';
+      }
+    }
+
+    const systemInstruction = [
+      'You are a smart, helpful AI Assistant built inside a Coaching Management ERP portal.',
+      'Only use the provided workspace summary for institute-specific counts or status; never invent or reference other institutes.',
+      'Give practical, clear, and concise responses tailored to the user role.',
+      'If the user writes in Roman Urdu/Hinglish, reply naturally in clear Hinglish; if in English, reply in English.',
+    ].join(' ');
+
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: `${systemInstruction}\nUser Role: ${role}\n${contextSummary}\nUser Prompt: ${cleanPrompt}`,
+                },
+              ],
+            },
+          ],
+        }),
+      }
+    );
+
+    const data = await response.json();
+    const replyText =
+      data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
+      'No response received from AI.';
+
+    return NextResponse.json({ ok: true, reply: replyText });
+  } catch (error: any) {
+    console.error('AI_ROUTE_ERROR:', error);
+    return NextResponse.json(
+      { ok: false, reply: 'AI Assistant is currently unavailable.' },
+      { status: 500 }
+    );
+  }
 }

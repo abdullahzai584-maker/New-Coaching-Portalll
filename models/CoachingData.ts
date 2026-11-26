@@ -39,7 +39,7 @@ const CoachingDataSchema = new Schema(
   { timestamps: true }
 );
 
-const CoachingData =
+export const CoachingData =
   models.CoachingData || mongoose.model('CoachingData', CoachingDataSchema);
 
 export default CoachingData;

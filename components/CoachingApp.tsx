@@ -46,6 +46,24 @@ interface SessionUser {
   teacherId?: string;
 }
 
+const MODULE_OPTIONS: { key: string; label: string }[] = [
+  { key: 'alerts', label: 'Alerts' },
+  { key: 'students', label: 'Students' },
+  { key: 'batches', label: 'Batches' },
+  { key: 'attendance', label: 'Attendance' },
+  { key: 'syllabus', label: 'Syllabus' },
+  { key: 'fees', label: 'Fees' },
+  { key: 'exams', label: 'Exams' },
+  { key: 'doubts', label: 'Doubts' },
+  { key: 'weak', label: 'Weak Students' },
+  { key: 'teachers', label: 'Teachers' },
+  { key: 'leaves', label: 'Leaves' },
+  { key: 'reports', label: 'Reports' },
+  { key: 'ai', label: 'AI Assistant' },
+];
+
+const ALL_MODULE_KEYS = MODULE_OPTIONS.map((m) => m.key);
+
 export default function CoachingApp() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [ownerAccount, setOwnerAccount] = useState<SessionUser | null>(null);
@@ -153,7 +171,7 @@ export default function CoachingApp() {
   const [aiReply, setAiReply] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
 
-  // Owner forms & edit state
+  // Owner forms, modular selection & edit state
   const [newInstName, setNewInstName] = useState('');
   const [newOwnerEmail, setNewOwnerEmail] = useState('');
   const [newOwnerPass, setNewOwnerPass] = useState('123456');
@@ -162,6 +180,7 @@ export default function CoachingApp() {
   const [newLimit, setNewLimit] = useState(300);
   const [newFee, setNewFee] = useState(15000);
   const [newStatus, setNewStatus] = useState('Active');
+  const [newModules, setNewModules] = useState<string[]>([...ALL_MODULE_KEYS]);
   const [annTitle, setAnnTitle] = useState('');
   const [annMsg, setAnnMsg] = useState('');
   const [extraTrialDays, setExtraTrialDays] = useState(2);
@@ -175,6 +194,15 @@ export default function CoachingApp() {
   const [editLimit, setEditLimit] = useState(300);
   const [editFee, setEditFee] = useState(15000);
   const [editStatus, setEditStatus] = useState('Active');
+  const [editModules, setEditModules] = useState<string[]>([...ALL_MODULE_KEYS]);
+
+  const toggleModuleInList = (
+    modKey: string,
+    list: string[],
+    setter: React.Dispatch<React.SetStateAction<string[]>>
+  ) => {
+    setter(list.includes(modKey) ? list.filter((k) => k !== modKey) : [...list, modKey]);
+  };
 
   const checkOwnerRole = (role?: string) => role === 'Owner' || role === 'PlatformOwner';
 
@@ -296,6 +324,10 @@ export default function CoachingApp() {
     }
     const isClientTrial =
       client.status === 'Trial' || /trial/i.test(String(client.planName || ''));
+    const clientMods = Array.isArray(client.enabledModules)
+      ? client.enabledModules
+      : [...ALL_MODULE_KEYS];
+
     try {
       const res = await fetch('/api/owner', {
         method: 'POST',
@@ -315,6 +347,7 @@ export default function CoachingApp() {
             planName: client.planName,
             studentLimit: client.studentLimit,
             isTrial: isClientTrial,
+            enabledModules: clientMods,
           }
         );
         setAnnouncements(json.announcements || []);
@@ -341,6 +374,7 @@ export default function CoachingApp() {
       planName: client.planName,
       studentLimit: client.studentLimit,
       isTrial: isClientTrial,
+      enabledModules: clientMods,
     });
     setActiveNav('dashboard');
     setMobileMenuOpen(false);
@@ -563,6 +597,9 @@ export default function CoachingApp() {
           status: payload.status || 'Active',
           billingStatus: payload.billingStatus || 'Paid',
           trialDaysLeft: (payload.status || 'Active') === 'Trial' ? 4 : 0,
+          enabledModules: Array.isArray(payload.enabledModules)
+            ? payload.enabledModules
+            : [...ALL_MODULE_KEYS],
         };
         return { ...current, clients: [...clients, created] };
       }
@@ -583,6 +620,9 @@ export default function CoachingApp() {
                   monthlyFee: `PKR ${feeAmt.toLocaleString()}`,
                   monthlyFeeAmount: feeAmt,
                   status: payload.status,
+                  enabledModules: Array.isArray(payload.enabledModules)
+                    ? payload.enabledModules
+                    : c.enabledModules || [...ALL_MODULE_KEYS],
                 }
               : c
           ),
@@ -737,7 +777,7 @@ export default function CoachingApp() {
             </div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Coaching Management Portal</h1>
             <p className="text-xs text-slate-400">
-              Owner, Institute Admin, Teacher & Student Portal
+              Modular Owner, Institute Admin, Teacher & Student Portal
             </p>
           </div>
 
@@ -842,6 +882,11 @@ export default function CoachingApp() {
   const isStudent = user.role === 'Student';
   const isAdminPortal = !isOwner && !isTeacher && !isStudent;
 
+  const enabledModules: string[] = Array.isArray(data?.enabledModules)
+    ? data.enabledModules
+    : [...ALL_MODULE_KEYS];
+  const hasModule = (modKey: string) => enabledModules.includes(modKey);
+
   const students = data?.students || [];
   const batches = data?.batches || [];
   const teachers = data?.teachers || [];
@@ -871,37 +916,79 @@ export default function CoachingApp() {
     : isTeacher
     ? [
         { id: 'dashboard', label: 'Teacher Dashboard', icon: LayoutDashboard },
-        { id: 'batches', label: 'My Batches & Timetable', icon: CalendarClock },
-        { id: 'attendance', label: 'Mark Attendance', icon: QrCode },
-        { id: 'syllabus', label: 'Syllabus Tracker', icon: BookOpen },
-        { id: 'exams', label: 'Enter Test Marks', icon: Award },
-        { id: 'doubts', label: 'Student Doubt Box', icon: HelpCircle },
-        { id: 'leaves', label: 'My Leave Requests', icon: CalendarOff },
+        ...(hasModule('batches')
+          ? [{ id: 'batches', label: 'My Batches & Timetable', icon: CalendarClock }]
+          : []),
+        ...(hasModule('attendance')
+          ? [{ id: 'attendance', label: 'Mark Attendance', icon: QrCode }]
+          : []),
+        ...(hasModule('syllabus')
+          ? [{ id: 'syllabus', label: 'Syllabus Tracker', icon: BookOpen }]
+          : []),
+        ...(hasModule('exams')
+          ? [{ id: 'exams', label: 'Enter Test Marks', icon: Award }]
+          : []),
+        ...(hasModule('doubts')
+          ? [{ id: 'doubts', label: 'Student Doubt Box', icon: HelpCircle }]
+          : []),
+        ...(hasModule('leaves')
+          ? [{ id: 'leaves', label: 'My Leave Requests', icon: CalendarOff }]
+          : []),
       ]
     : isStudent
     ? [
         { id: 'dashboard', label: 'Student Portal', icon: GraduationCap },
-        { id: 'batches', label: 'My Batch & Schedule', icon: CalendarClock },
-        { id: 'attendance', label: 'My Attendance', icon: QrCode },
-        { id: 'syllabus', label: 'Syllabus Progress', icon: BookOpen },
-        { id: 'exams', label: 'My Results & Grades', icon: Award },
-        { id: 'fees', label: 'My Fee Challans', icon: Wallet },
-        { id: 'doubts', label: 'Ask Doubt / Homework', icon: HelpCircle },
+        ...(hasModule('batches')
+          ? [{ id: 'batches', label: 'My Batch & Schedule', icon: CalendarClock }]
+          : []),
+        ...(hasModule('attendance')
+          ? [{ id: 'attendance', label: 'My Attendance', icon: QrCode }]
+          : []),
+        ...(hasModule('syllabus')
+          ? [{ id: 'syllabus', label: 'Syllabus Progress', icon: BookOpen }]
+          : []),
+        ...(hasModule('exams')
+          ? [{ id: 'exams', label: 'My Results & Grades', icon: Award }]
+          : []),
+        ...(hasModule('fees')
+          ? [{ id: 'fees', label: 'My Fee Challans', icon: Wallet }]
+          : []),
+        ...(hasModule('doubts')
+          ? [{ id: 'doubts', label: 'Ask Doubt / Homework', icon: HelpCircle }]
+          : []),
       ]
     : [
         { id: 'dashboard', label: 'Dashboard Overview', icon: LayoutDashboard },
-        { id: 'alerts', label: 'ALERT', icon: AlertTriangle },
-        { id: 'students', label: 'Students & Profiles', icon: Users },
-        { id: 'batches', label: 'Batches & Timetable', icon: CalendarClock },
-        { id: 'attendance', label: 'Attendance (IP Lock)', icon: QrCode },
-        { id: 'syllabus', label: 'Syllabus Tracker', icon: BookOpen },
-        { id: 'fees', label: 'Fees & Invoices', icon: Wallet },
-        { id: 'exams', label: 'Exams & Test Gen', icon: Award },
-        { id: 'doubts', label: 'Homework & Doubt Box', icon: HelpCircle },
-        { id: 'weak', label: 'Weak Students', icon: UserMinus },
-        { id: 'teachers', label: 'Teachers & Staff', icon: UserCheck },
-        { id: 'leaves', label: 'Teacher Leaves', icon: CalendarOff },
-        { id: 'reports', label: 'Reports & Export', icon: Download },
+        ...(hasModule('alerts') ? [{ id: 'alerts', label: 'ALERT', icon: AlertTriangle }] : []),
+        ...(hasModule('students')
+          ? [{ id: 'students', label: 'Students & Profiles', icon: Users }]
+          : []),
+        ...(hasModule('batches')
+          ? [{ id: 'batches', label: 'Batches & Timetable', icon: CalendarClock }]
+          : []),
+        ...(hasModule('attendance')
+          ? [{ id: 'attendance', label: 'Attendance (IP Lock)', icon: QrCode }]
+          : []),
+        ...(hasModule('syllabus')
+          ? [{ id: 'syllabus', label: 'Syllabus Tracker', icon: BookOpen }]
+          : []),
+        ...(hasModule('fees') ? [{ id: 'fees', label: 'Fees & Invoices', icon: Wallet }] : []),
+        ...(hasModule('exams')
+          ? [{ id: 'exams', label: 'Exams & Test Gen', icon: Award }]
+          : []),
+        ...(hasModule('doubts')
+          ? [{ id: 'doubts', label: 'Homework & Doubt Box', icon: HelpCircle }]
+          : []),
+        ...(hasModule('weak') ? [{ id: 'weak', label: 'Weak Students', icon: UserMinus }] : []),
+        ...(hasModule('teachers')
+          ? [{ id: 'teachers', label: 'Teachers & Staff', icon: UserCheck }]
+          : []),
+        ...(hasModule('leaves')
+          ? [{ id: 'leaves', label: 'Teacher Leaves', icon: CalendarOff }]
+          : []),
+        ...(hasModule('reports')
+          ? [{ id: 'reports', label: 'Reports & Export', icon: Download }]
+          : []),
         { id: 'plan', label: 'Trial / Plan Status', icon: ShieldCheck },
       ];
 
@@ -1000,16 +1087,18 @@ export default function CoachingApp() {
         </div>
 
         <div className="space-y-2 pt-3 border-t border-slate-800/80">
-          <button
-            type="button"
-            onClick={() => {
-              setAiOpen((v) => !v);
-              setMobileMenuOpen(false);
-            }}
-            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition whitespace-nowrap"
-          >
-            <Bot className="w-4 h-4 shrink-0" /> <span>AI Assistant</span>
-          </button>
+          {(isOwner || hasModule('ai')) && (
+            <button
+              type="button"
+              onClick={() => {
+                setAiOpen((v) => !v);
+                setMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition whitespace-nowrap"
+            >
+              <Bot className="w-4 h-4 shrink-0" /> <span>AI Assistant</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleLogout}
@@ -1098,7 +1187,7 @@ export default function CoachingApp() {
           </div>
         </div>
 
-        {aiOpen && (
+        {aiOpen && (isOwner || hasModule('ai')) && (
           <div className="rounded-2xl bg-slate-950/85 border border-amber-500/30 p-4 sm:p-5 backdrop-blur-md space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-amber-300">
@@ -1160,57 +1249,106 @@ export default function CoachingApp() {
                   studentLimit: Number(newLimit),
                   monthlyFeeAmount: Number(newFee),
                   status: newStatus,
+                  enabledModules: newModules,
                 });
                 setNewInstName('');
                 setNewOwnerEmail('');
                 setNewOwnerPhone('');
+                setNewModules([...ALL_MODULE_KEYS]);
               }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
+              className="space-y-3 p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md"
             >
-              <input
-                type="text"
-                required
-                value={newInstName}
-                onChange={(e) => setNewInstName(e.target.value)}
-                placeholder="Coaching Name"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="email"
-                value={newOwnerEmail}
-                onChange={(e) => setNewOwnerEmail(e.target.value)}
-                placeholder="Client Email"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="text"
-                value={newOwnerPass}
-                onChange={(e) => setNewOwnerPass(e.target.value)}
-                placeholder="Password"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <input
-                type="text"
-                value={newOwnerPhone}
-                onChange={(e) => setNewOwnerPhone(e.target.value)}
-                placeholder="WhatsApp"
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              />
-              <select
-                value={newStatus}
-                onChange={(e) => setNewStatus(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
-              >
-                <option value="Active">Active</option>
-                <option value="Trial">Trial</option>
-                <option value="Suspended">Suspended</option>
-              </select>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold whitespace-nowrap"
-              >
-                + Create Client
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+                <input
+                  type="text"
+                  required
+                  value={newInstName}
+                  onChange={(e) => setNewInstName(e.target.value)}
+                  placeholder="Coaching Name"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="email"
+                  value={newOwnerEmail}
+                  onChange={(e) => setNewOwnerEmail(e.target.value)}
+                  placeholder="Client Email"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  value={newOwnerPass}
+                  onChange={(e) => setNewOwnerPass(e.target.value)}
+                  placeholder="Password"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <input
+                  type="text"
+                  value={newOwnerPhone}
+                  onChange={(e) => setNewOwnerPhone(e.target.value)}
+                  placeholder="WhatsApp"
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                />
+                <select
+                  value={newStatus}
+                  onChange={(e) => setNewStatus(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
+                >
+                  <option value="Active">Active</option>
+                  <option value="Trial">Trial</option>
+                  <option value="Suspended">Suspended</option>
+                </select>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold whitespace-nowrap"
+                >
+                  + Create Client
+                </button>
+              </div>
+
+              <div className="space-y-1.5 pt-1 border-t border-slate-800/70">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                  <span>Enabled Modules for Client ({newModules.length} selected):</span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNewModules([...ALL_MODULE_KEYS])}
+                      className="text-indigo-300 hover:underline"
+                    >
+                      Select All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewModules([])}
+                      className="text-slate-400 hover:underline"
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {MODULE_OPTIONS.map((mod) => {
+                    const checked = newModules.includes(mod.key);
+                    return (
+                      <label
+                        key={mod.key}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] cursor-pointer transition ${
+                          checked
+                            ? 'bg-indigo-600/25 border-indigo-500/50 text-indigo-200'
+                            : 'bg-slate-900/70 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleModuleInList(mod.key, newModules, setNewModules)}
+                          className="accent-indigo-500"
+                        />
+                        <span>{mod.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
             </form>
 
             {editingClient && (
@@ -1228,86 +1366,118 @@ export default function CoachingApp() {
                     studentLimit: Number(editLimit),
                     monthlyFeeAmount: Number(editFee),
                     status: editStatus,
+                    enabledModules: editModules,
                   });
                   setEditingClient(null);
                 }}
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/40"
+                className="space-y-3 p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/40"
               >
-                <input
-                  type="text"
-                  required
-                  value={editInstName}
-                  onChange={(e) => setEditInstName(e.target.value)}
-                  placeholder="Coaching Name"
-                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
-                />
-                <input
-                  type="email"
-                  value={editOwnerEmail}
-                  onChange={(e) => setEditOwnerEmail(e.target.value)}
-                  placeholder="Client Email"
-                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
-                />
-                <input
-                  type="text"
-                  value={editOwnerPass}
-                  onChange={(e) => setEditOwnerPass(e.target.value)}
-                  placeholder="Password"
-                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
-                />
-                <input
-                  type="text"
-                  value={editOwnerPhone}
-                  onChange={(e) => setEditOwnerPhone(e.target.value)}
-                  placeholder="WhatsApp"
-                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
-                />
-                <select
-                  value={editPlan}
-                  onChange={(e) => setEditPlan(e.target.value)}
-                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
-                >
-                  <option value="Starter Coaching">Starter Coaching</option>
-                  <option value="Pro Coaching">Pro Coaching</option>
-                  <option value="Enterprise Campus">Enterprise Campus</option>
-                </select>
-                <input
-                  type="number"
-                  value={editLimit}
-                  onChange={(e) => setEditLimit(Number(e.target.value))}
-                  placeholder="Student Limit"
-                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
-                />
-                <input
-                  type="number"
-                  value={editFee}
-                  onChange={(e) => setEditFee(Number(e.target.value))}
-                  placeholder="Monthly Fee (PKR)"
-                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
-                />
-                <div className="flex gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <input
+                    type="text"
+                    required
+                    value={editInstName}
+                    onChange={(e) => setEditInstName(e.target.value)}
+                    placeholder="Coaching Name"
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                  />
+                  <input
+                    type="email"
+                    value={editOwnerEmail}
+                    onChange={(e) => setEditOwnerEmail(e.target.value)}
+                    placeholder="Client Email"
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={editOwnerPass}
+                    onChange={(e) => setEditOwnerPass(e.target.value)}
+                    placeholder="Password"
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={editOwnerPhone}
+                    onChange={(e) => setEditOwnerPhone(e.target.value)}
+                    placeholder="WhatsApp"
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                  />
                   <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value)}
-                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                    value={editPlan}
+                    onChange={(e) => setEditPlan(e.target.value)}
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
                   >
-                    <option value="Active">Active</option>
-                    <option value="Trial">Trial</option>
-                    <option value="Suspended">Suspended</option>
+                    <option value="Starter Coaching">Starter Coaching</option>
+                    <option value="Pro Coaching">Pro Coaching</option>
+                    <option value="Enterprise Campus">Enterprise Campus</option>
                   </select>
-                  <button
-                    type="submit"
-                    className="px-3 py-2 rounded-xl bg-emerald-600 text-xs font-semibold whitespace-nowrap"
-                  >
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingClient(null)}
-                    className="px-3 py-2 rounded-xl bg-slate-800 text-xs whitespace-nowrap"
-                  >
-                    Cancel
-                  </button>
+                  <input
+                    type="number"
+                    value={editLimit}
+                    onChange={(e) => setEditLimit(Number(e.target.value))}
+                    placeholder="Student Limit"
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                  />
+                  <input
+                    type="number"
+                    value={editFee}
+                    onChange={(e) => setEditFee(Number(e.target.value))}
+                    placeholder="Monthly Fee (PKR)"
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                  />
+                  <div className="flex gap-2">
+                    <select
+                      value={editStatus}
+                      onChange={(e) => setEditStatus(e.target.value)}
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs"
+                    >
+                      <option value="Active">Active</option>
+                      <option value="Trial">Trial</option>
+                      <option value="Suspended">Suspended</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="px-3 py-2 rounded-xl bg-emerald-600 text-xs font-semibold whitespace-nowrap"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingClient(null)}
+                      className="px-3 py-2 rounded-xl bg-slate-800 text-xs whitespace-nowrap"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-1 border-t border-indigo-500/20">
+                  <div className="text-[11px] text-indigo-200">
+                    Client Modules ({editModules.length} enabled):
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {MODULE_OPTIONS.map((mod) => {
+                      const checked = editModules.includes(mod.key);
+                      return (
+                        <label
+                          key={mod.key}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] cursor-pointer transition ${
+                            checked
+                              ? 'bg-indigo-600/30 border-indigo-400/50 text-white'
+                              : 'bg-slate-900/80 border-slate-800 text-slate-400'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleModuleInList(mod.key, editModules, setEditModules)}
+                            className="accent-indigo-500"
+                          />
+                          <span>{mod.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
               </form>
             )}
@@ -1318,7 +1488,7 @@ export default function CoachingApp() {
                   <tr>
                     <th className="p-3.5">Institute</th>
                     <th className="p-3.5">Email / Pass</th>
-                    <th className="p-3.5">Plan & Limit</th>
+                    <th className="p-3.5">Plan & Modules</th>
                     <th className="p-3.5">Status</th>
                     <th className="p-3.5">Actions</th>
                   </tr>
@@ -1331,91 +1501,106 @@ export default function CoachingApp() {
                       </td>
                     </tr>
                   ) : (
-                    clients.map((c: any, idx: number) => (
-                      <tr key={c.clientId || idx}>
-                        <td className="p-3.5 font-semibold">{c.instituteName}</td>
-                        <td className="p-3.5 text-slate-300">
-                          {c.ownerEmail || '-'} {c.ownerPass ? `/ ${c.ownerPass}` : ''}
-                        </td>
-                        <td className="p-3.5">
-                          {c.planName} ({c.studentLimit})
-                        </td>
-                        <td className="p-3.5">
-                          <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 font-medium">
-                            {c.status}
-                          </span>
-                        </td>
-                        <td className="p-3.5 flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handlePreviewClient(c)}
-                            className="px-2.5 py-1 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/40 text-cyan-200 inline-flex items-center gap-1 whitespace-nowrap"
-                          >
-                            <Eye className="w-3 h-3" /> Preview Portal
-                          </button>
+                    clients.map((c: any, idx: number) => {
+                      const modCount = Array.isArray(c.enabledModules)
+                        ? c.enabledModules.length
+                        : ALL_MODULE_KEYS.length;
+                      return (
+                        <tr key={c.clientId || idx}>
+                          <td className="p-3.5 font-semibold">{c.instituteName}</td>
+                          <td className="p-3.5 text-slate-300">
+                            {c.ownerEmail || '-'} {c.ownerPass ? `/ ${c.ownerPass}` : ''}
+                          </td>
+                          <td className="p-3.5">
+                            <div>
+                              {c.planName} ({c.studentLimit})
+                            </div>
+                            <div className="text-[11px] text-indigo-300">
+                              {modCount} / {ALL_MODULE_KEYS.length} modules
+                            </div>
+                          </td>
+                          <td className="p-3.5">
+                            <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 font-medium">
+                              {c.status}
+                            </span>
+                          </td>
+                          <td className="p-3.5 flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handlePreviewClient(c)}
+                              className="px-2.5 py-1 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/40 text-cyan-200 inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <Eye className="w-3 h-3" /> Preview Portal
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingClient(c);
-                              setEditInstName(c.instituteName || '');
-                              setEditOwnerEmail(c.ownerEmail || '');
-                              setEditOwnerPass(c.ownerPass || '');
-                              setEditOwnerPhone(c.whatsapp || '');
-                              setEditPlan(c.planName || 'Pro Coaching');
-                              setEditLimit(Number(c.studentLimit || 300));
-                              setEditFee(Number(c.monthlyFeeAmount || 15000));
-                              setEditStatus(c.status || 'Active');
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 inline-flex items-center gap-1 whitespace-nowrap"
-                          >
-                            <Pencil className="w-3 h-3" /> Edit
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingClient(c);
+                                setEditInstName(c.instituteName || '');
+                                setEditOwnerEmail(c.ownerEmail || '');
+                                setEditOwnerPass(c.ownerPass || '');
+                                setEditOwnerPhone(c.whatsapp || '');
+                                setEditPlan(c.planName || 'Pro Coaching');
+                                setEditLimit(Number(c.studentLimit || 300));
+                                setEditFee(Number(c.monthlyFeeAmount || 15000));
+                                setEditStatus(c.status || 'Active');
+                                setEditModules(
+                                  Array.isArray(c.enabledModules)
+                                    ? [...c.enabledModules]
+                                    : [...ALL_MODULE_KEYS]
+                                );
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <Pencil className="w-3 h-3" /> Edit
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              sendOwnerAction('SET_CLIENT_STATUS', {
-                                clientId: c.clientId,
-                                status: c.status === 'Active' ? 'Suspended' : 'Active',
-                              })
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 whitespace-nowrap"
-                          >
-                            {c.status === 'Active' ? 'Suspend' : 'Activate'}
-                          </button>
-
-                          {c.status === 'Trial' ? (
                             <button
                               type="button"
                               onClick={() =>
-                                sendOwnerAction('EXTEND_CLIENT_TRIAL', {
+                                sendOwnerAction('SET_CLIENT_STATUS', {
                                   clientId: c.clientId,
-                                  days: 4,
+                                  status: c.status === 'Active' ? 'Suspended' : 'Active',
                                 })
                               }
-                              className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 whitespace-nowrap"
+                              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 whitespace-nowrap"
                             >
-                              +4 Trial Days
+                              {c.status === 'Active' ? 'Suspend' : 'Activate'}
                             </button>
-                          ) : (
-                            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 whitespace-nowrap">
-                              Permanent
-                            </span>
-                          )}
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              sendOwnerAction('DELETE_CLIENT', { clientId: c.clientId })
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 inline-flex items-center gap-1 whitespace-nowrap"
-                          >
-                            <Trash2 className="w-3 h-3" /> Delete
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+                            {c.status === 'Trial' ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  sendOwnerAction('EXTEND_CLIENT_TRIAL', {
+                                    clientId: c.clientId,
+                                    days: 4,
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 whitespace-nowrap"
+                              >
+                                +4 Trial Days
+                              </button>
+                            ) : (
+                              <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 whitespace-nowrap">
+                                Permanent
+                              </span>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                sendOwnerAction('DELETE_CLIENT', { clientId: c.clientId })
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <Trash2 className="w-3 h-3" /> Delete
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -1631,26 +1816,34 @@ export default function CoachingApp() {
               Welcome, {user.name} — Teacher Dashboard
             </h2>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">Assigned Batches</div>
-                <div className="text-xl sm:text-2xl font-bold mt-1">{batches.length}</div>
-              </div>
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">Students in View</div>
-                <div className="text-xl sm:text-2xl font-bold mt-1">{students.length}</div>
-              </div>
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">Syllabus Completed</div>
-                <div className="text-xl sm:text-2xl font-bold text-emerald-400 mt-1">
-                  {completedSyllabusCount} / {syllabus.length}
+              {hasModule('batches') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">Assigned Batches</div>
+                  <div className="text-xl sm:text-2xl font-bold mt-1">{batches.length}</div>
                 </div>
-              </div>
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">Open Doubts</div>
-                <div className="text-xl sm:text-2xl font-bold text-amber-300 mt-1">
-                  {doubts.filter((d: any) => !d.reply).length}
+              )}
+              {hasModule('students') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">Students in View</div>
+                  <div className="text-xl sm:text-2xl font-bold mt-1">{students.length}</div>
                 </div>
-              </div>
+              )}
+              {hasModule('syllabus') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">Syllabus Completed</div>
+                  <div className="text-xl sm:text-2xl font-bold text-emerald-400 mt-1">
+                    {completedSyllabusCount} / {syllabus.length}
+                  </div>
+                </div>
+              )}
+              {hasModule('doubts') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">Open Doubts</div>
+                  <div className="text-xl sm:text-2xl font-bold text-amber-300 mt-1">
+                    {doubts.filter((d: any) => !d.reply).length}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1662,37 +1855,55 @@ export default function CoachingApp() {
               Welcome, {myStudentProfile?.name || user.name} — Student Portal
             </h2>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">My Batch</div>
-                <div className="text-base sm:text-lg font-bold mt-1 truncate">
-                  {myStudentProfile?.batch || 'Not Assigned'}
+              {hasModule('batches') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">My Batch</div>
+                  <div className="text-base sm:text-lg font-bold mt-1 truncate">
+                    {myStudentProfile?.batch || 'Not Assigned'}
+                  </div>
                 </div>
-              </div>
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">Today Attendance</div>
-                <div className="text-lg sm:text-xl font-bold text-emerald-400 mt-1">
-                  {myStudentProfile?.todayAttendance || 'Present'}
+              )}
+              {hasModule('attendance') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">Today Attendance</div>
+                  <div className="text-lg sm:text-xl font-bold text-emerald-400 mt-1">
+                    {myStudentProfile?.todayAttendance || 'Present'}
+                  </div>
                 </div>
-              </div>
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">Tests Taken</div>
-                <div className="text-xl sm:text-2xl font-bold mt-1">{tests.length}</div>
-              </div>
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">Pending Fee Dues</div>
-                <div className="text-lg sm:text-2xl font-bold text-amber-300 mt-1">
-                  PKR {totalPending.toLocaleString()}
+              )}
+              {hasModule('exams') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">Tests Taken</div>
+                  <div className="text-xl sm:text-2xl font-bold mt-1">{tests.length}</div>
                 </div>
-              </div>
+              )}
+              {hasModule('fees') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">Pending Fee Dues</div>
+                  <div className="text-lg sm:text-2xl font-bold text-amber-300 mt-1">
+                    PKR {totalPending.toLocaleString()}
+                  </div>
+                </div>
+              )}
             </div>
 
             {myStudentProfile && (
               <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-1.5">
                 <div className="font-bold text-sm text-indigo-300">My Student Profile</div>
-                <div>Name: <strong>{myStudentProfile.name}</strong></div>
-                <div>Father / Guardian: <strong>{myStudentProfile.fatherName || '-'}</strong></div>
-                <div>Parent Phone: <strong>{myStudentProfile.phone || '-'}</strong></div>
-                <div>Absents Count: <strong>{myStudentProfile.absentCount || 0}</strong></div>
+                <div>
+                  Name: <strong>{myStudentProfile.name}</strong>
+                </div>
+                <div>
+                  Father / Guardian: <strong>{myStudentProfile.fatherName || '-'}</strong>
+                </div>
+                <div>
+                  Parent Phone: <strong>{myStudentProfile.phone || '-'}</strong>
+                </div>
+                {hasModule('attendance') && (
+                  <div>
+                    Absents Count: <strong>{myStudentProfile.absentCount || 0}</strong>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1705,26 +1916,34 @@ export default function CoachingApp() {
               {data?.instituteName || user.name} — Dashboard
             </h2>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">Total Students</div>
-                <div className="text-xl sm:text-2xl font-bold mt-1">{students.length}</div>
-              </div>
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">Batches</div>
-                <div className="text-xl sm:text-2xl font-bold mt-1">{batches.length}</div>
-              </div>
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">Fees Collected</div>
-                <div className="text-lg sm:text-2xl font-bold text-emerald-400 mt-1">
-                  PKR {totalCollected.toLocaleString()}
+              {hasModule('students') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">Total Students</div>
+                  <div className="text-xl sm:text-2xl font-bold mt-1">{students.length}</div>
                 </div>
-              </div>
-              <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
-                <div className="text-xs text-slate-400">Pending Fees</div>
-                <div className="text-lg sm:text-2xl font-bold text-amber-300 mt-1">
-                  PKR {totalPending.toLocaleString()}
+              )}
+              {hasModule('batches') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">Batches</div>
+                  <div className="text-xl sm:text-2xl font-bold mt-1">{batches.length}</div>
                 </div>
-              </div>
+              )}
+              {hasModule('fees') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">Fees Collected</div>
+                  <div className="text-lg sm:text-2xl font-bold text-emerald-400 mt-1">
+                    PKR {totalCollected.toLocaleString()}
+                  </div>
+                </div>
+              )}
+              {hasModule('fees') && (
+                <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md">
+                  <div className="text-xs text-slate-400">Pending Fees</div>
+                  <div className="text-lg sm:text-2xl font-bold text-amber-300 mt-1">
+                    PKR {totalPending.toLocaleString()}
+                  </div>
+                </div>
+              )}
             </div>
 
             {announcements.length > 0 && (
@@ -1740,8 +1959,8 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {/* ================= SHARED / ROLE-FILTERED MODULES ================= */}
-        {isAdminPortal && activeNav === 'alerts' && (
+        {/* ================= SHARED / MODULAR / ROLE-FILTERED MODULES ================= */}
+        {isAdminPortal && hasModule('alerts') && activeNav === 'alerts' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">Alerts & Attendance Warnings</h2>
             <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-2">
@@ -1762,7 +1981,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {isAdminPortal && activeNav === 'students' && (
+        {isAdminPortal && hasModule('students') && activeNav === 'students' && (
           <div className="space-y-5">
             <h2 className="text-lg sm:text-xl font-bold">Student Admissions & Profiles</h2>
 
@@ -1941,7 +2160,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'batches' && (
+        {!isOwner && hasModule('batches') && activeNav === 'batches' && (
           <div className="space-y-5">
             <h2 className="text-lg sm:text-xl font-bold">
               {isStudent ? 'My Batch & Schedule' : isTeacher ? 'My Batches' : 'Batches & Timetable'}
@@ -2120,7 +2339,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'attendance' && (
+        {!isOwner && hasModule('attendance') && activeNav === 'attendance' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">
               {isStudent ? 'My Attendance Record' : 'Attendance Marking'}
@@ -2180,7 +2399,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'syllabus' && (
+        {!isOwner && hasModule('syllabus') && activeNav === 'syllabus' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">
               {isStudent ? 'Syllabus Progress' : 'Syllabus Tracker'}
@@ -2345,7 +2564,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {(isAdminPortal || isStudent) && activeNav === 'fees' && (
+        {(isAdminPortal || isStudent) && hasModule('fees') && activeNav === 'fees' && (
           <div className="space-y-5">
             <h2 className="text-lg sm:text-xl font-bold">
               {isStudent ? 'My Fee Challans' : 'Fees & Challans'}
@@ -2450,7 +2669,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'exams' && (
+        {!isOwner && hasModule('exams') && activeNav === 'exams' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">
               {isStudent ? 'My Test Results & Grades' : 'Exams & Test Marks'}
@@ -2546,7 +2765,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {!isOwner && activeNav === 'doubts' && (
+        {!isOwner && hasModule('doubts') && activeNav === 'doubts' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">Homework & Doubt Box</h2>
 
@@ -2691,7 +2910,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {isAdminPortal && activeNav === 'weak' && (
+        {isAdminPortal && hasModule('weak') && activeNav === 'weak' && (
           <div className="space-y-3">
             <h2 className="text-lg sm:text-xl font-bold">Weak / Absent Students</h2>
             <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs space-y-2">
@@ -2716,7 +2935,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {isAdminPortal && activeNav === 'teachers' && (
+        {isAdminPortal && hasModule('teachers') && activeNav === 'teachers' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">Teachers & Staff</h2>
             <form
@@ -2885,7 +3104,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {(isAdminPortal || isTeacher) && activeNav === 'leaves' && (
+        {(isAdminPortal || isTeacher) && hasModule('leaves') && activeNav === 'leaves' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">
               {isTeacher ? 'My Leave Requests' : 'Teacher Leave Requests'}
@@ -2971,7 +3190,7 @@ export default function CoachingApp() {
           </div>
         )}
 
-        {isAdminPortal && activeNav === 'reports' && (
+        {isAdminPortal && hasModule('reports') && activeNav === 'reports' && (
           <div className="space-y-4">
             <h2 className="text-lg sm:text-xl font-bold">Reports & Export</h2>
             <div className="flex flex-wrap gap-3">
@@ -3013,6 +3232,9 @@ export default function CoachingApp() {
               </div>
               <div>
                 Student Limit: <strong>{data?.studentLimit || 150}</strong>
+              </div>
+              <div>
+                Active Modules: <strong>{enabledModules.length}</strong> ({enabledModules.join(', ') || 'None'})
               </div>
               <div className="flex flex-wrap gap-2.5 pt-2">
                 <select

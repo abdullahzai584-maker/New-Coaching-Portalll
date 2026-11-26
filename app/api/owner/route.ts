@@ -5,6 +5,39 @@ import SystemState from '@/models/SystemState';
 import User from '@/models/User';
 import CoachingData from '@/models/CoachingData';
 
+export const ALL_CLIENT_MODULES = [
+  'alerts',
+  'students',
+  'batches',
+  'attendance',
+  'syllabus',
+  'fees',
+  'exams',
+  'doubts',
+  'weak',
+  'teachers',
+  'leaves',
+  'reports',
+  'ai',
+] as const;
+
+export const DEFAULT_CLIENT_MODULES: string[] = [...ALL_CLIENT_MODULES];
+
+function normalizeModules(input: unknown): string[] {
+  if (!Array.isArray(input)) {
+    return [...DEFAULT_CLIENT_MODULES];
+  }
+  const allowed = new Set<string>(ALL_CLIENT_MODULES);
+  const cleaned = Array.from(
+    new Set(
+      input
+        .map((m) => String(m || '').trim().toLowerCase())
+        .filter((m) => allowed.has(m))
+    )
+  );
+  return cleaned;
+}
+
 function signSession(payload: object, secret: string) {
   const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(data).digest('base64url');
@@ -33,6 +66,7 @@ export async function GET() {
       sys,
       systemState: sys,
       workspacesCount,
+      availableModules: [...ALL_CLIENT_MODULES],
     });
   } catch (err: any) {
     console.error('OWNER_GET_ERROR:', err);
@@ -59,6 +93,7 @@ export async function POST(req: NextRequest) {
         studentLimit,
         monthlyFeeAmount,
         status,
+        enabledModules,
       } = payload || {};
 
       const cleanEmail = String(ownerEmail || '')
@@ -69,6 +104,7 @@ export async function POST(req: NextRequest) {
       const limitNum = Number(studentLimit || 300);
       const clientStatus = String(status || 'Active');
       const clientId = `client_${Date.now()}`;
+      const modulesList = normalizeModules(enabledModules);
 
       sys.clients = Array.isArray(sys.clients) ? sys.clients : [];
       sys.clients.push({
@@ -84,6 +120,7 @@ export async function POST(req: NextRequest) {
         status: clientStatus,
         billingStatus: clientStatus === 'Trial' ? 'Trial' : 'Paid',
         trialDaysLeft: clientStatus === 'Trial' ? 4 : 0,
+        enabledModules: modulesList,
       });
       sys.markModified('clients');
       await sys.save();
@@ -107,12 +144,14 @@ export async function POST(req: NextRequest) {
       await CoachingData.findOneAndUpdate(
         { workspaceId: clientId },
         {
-          $setOnInsert: {
+          $set: {
             workspaceId: clientId,
             tenantId: clientId,
             instituteName: String(instituteName || '').trim(),
             planName: String(planName || 'Pro Coaching'),
             studentLimit: limitNum,
+            isTrial: clientStatus === 'Trial',
+            enabledModules: modulesList,
           },
         },
         { upsert: true }
@@ -128,6 +167,7 @@ export async function POST(req: NextRequest) {
         studentLimit,
         monthlyFeeAmount,
         status,
+        enabledModules,
       } = payload || {};
 
       const idx = (sys.clients || []).findIndex((c: any) => c.clientId === clientId);
@@ -142,6 +182,10 @@ export async function POST(req: NextRequest) {
         const updatedName = String(instituteName ?? oldClient.instituteName ?? '').trim();
         const updatedPlan = String(planName ?? oldClient.planName ?? 'Pro Coaching');
         const updatedStatus = String(status ?? oldClient.status ?? 'Active');
+        const updatedModules =
+          enabledModules !== undefined
+            ? normalizeModules(enabledModules)
+            : normalizeModules(oldClient.enabledModules);
 
         sys.clients[idx] = {
           ...oldClient,
@@ -154,6 +198,7 @@ export async function POST(req: NextRequest) {
           monthlyFee: `PKR ${feeAmt.toLocaleString()}`,
           monthlyFeeAmount: feeAmt,
           status: updatedStatus,
+          enabledModules: updatedModules,
         };
         sys.markModified('clients');
         await sys.save();
@@ -176,6 +221,8 @@ export async function POST(req: NextRequest) {
               instituteName: updatedName,
               planName: updatedPlan,
               studentLimit: limitNum,
+              isTrial: updatedStatus === 'Trial',
+              enabledModules: updatedModules,
             },
           }
         ).catch(() => {});
@@ -206,6 +253,7 @@ export async function POST(req: NextRequest) {
       }
 
       const wsId = String(targetClient.clientId);
+      const clientModules = normalizeModules(targetClient.enabledModules);
       let workspace = await CoachingData.findOne({ workspaceId: wsId });
       if (!workspace) {
         workspace = await CoachingData.create({
@@ -214,7 +262,13 @@ export async function POST(req: NextRequest) {
           instituteName: targetClient.instituteName || 'Coaching Institute',
           planName: targetClient.planName || 'Pro Coaching',
           studentLimit: Number(targetClient.studentLimit || 300),
+          isTrial: targetClient.status === 'Trial',
+          enabledModules: clientModules,
         });
+      } else if (!Array.isArray(workspace.enabledModules)) {
+        workspace.enabledModules = clientModules;
+        workspace.markModified('enabledModules');
+        await workspace.save();
       }
 
       const previewUser = {

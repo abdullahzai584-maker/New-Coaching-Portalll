@@ -4,6 +4,7 @@ import { connectDB } from '@/lib/mongodb';
 import CoachingData from '@/models/CoachingData';
 import SystemState from '@/models/SystemState';
 import User from '@/models/User';
+import { DEFAULT_CLIENT_MODULES } from '@/app/api/owner/route';
 
 type Role = 'Owner' | 'PlatformOwner' | 'ClientAdmin' | 'Teacher' | 'Student';
 
@@ -53,12 +54,65 @@ function computeGrade(obtained: number, total: number): string {
   return 'F';
 }
 
-function sanitizeWorkspaceForRole(doc: any, session: SessionPayload | null) {
+const ACTION_MODULE_MAP: Record<string, string> = {
+  ADD_STUDENT: 'students',
+  EDIT_STUDENT: 'students',
+  DELETE_STUDENT: 'students',
+  ADD_BATCH: 'batches',
+  EDIT_BATCH: 'batches',
+  ADD_TEACHER: 'teachers',
+  EDIT_TEACHER: 'teachers',
+  ADD_CHALLAN: 'fees',
+  MARK_CHALLAN_PAID: 'fees',
+  ADD_TEST: 'exams',
+  ADD_SYLLABUS_TOPIC: 'syllabus',
+  EDIT_SYLLABUS_TOPIC: 'syllabus',
+  TOGGLE_SYLLABUS_TOPIC: 'syllabus',
+  ADD_DOUBT: 'doubts',
+  EDIT_DOUBT: 'doubts',
+  REPLY_DOUBT: 'doubts',
+  REQUEST_TEACHER_LEAVE: 'leaves',
+  APPROVE_LEAVE: 'leaves',
+};
+
+const TEACHER_ALLOWED_ACTIONS = new Set([
+  'EDIT_STUDENT',
+  'ADD_SYLLABUS_TOPIC',
+  'EDIT_SYLLABUS_TOPIC',
+  'TOGGLE_SYLLABUS_TOPIC',
+  'ADD_TEST',
+  'REPLY_DOUBT',
+  'REQUEST_TEACHER_LEAVE',
+]);
+
+const STUDENT_ALLOWED_ACTIONS = new Set(['ADD_DOUBT', 'EDIT_DOUBT']);
+
+function resolveEnabledModules(doc: any, sys: any, wsId: string): string[] {
+  if (Array.isArray(doc?.enabledModules)) {
+    return doc.enabledModules;
+  }
+  const matchedClient = (sys?.clients || []).find(
+    (c: any) => String(c.clientId) === String(wsId)
+  );
+  if (Array.isArray(matchedClient?.enabledModules)) {
+    return matchedClient.enabledModules;
+  }
+  return [...DEFAULT_CLIENT_MODULES];
+}
+
+function sanitizeWorkspaceForRole(doc: any, session: SessionPayload | null, sys: any) {
   const plain = doc?.toObject ? doc.toObject() : { ...(doc || {}) };
+  const wsId = plain.workspaceId || session?.workspaceId || 'trial_demo';
+  const enabledModules = resolveEnabledModules(plain, sys, wsId);
   const role = session?.role;
 
+  const base = {
+    ...plain,
+    enabledModules,
+  };
+
   if (role === 'Student') {
-    const matchStudent = (plain.students || []).find(
+    const matchStudent = (base.students || []).find(
       (s: any) =>
         (session?.studentId && String(s.id) === String(session.studentId)) ||
         (session?.email &&
@@ -74,22 +128,22 @@ function sanitizeWorkspaceForRole(doc: any, session: SessionPayload | null) {
     const ownBatch = matchStudent?.batch || '';
 
     return {
-      ...plain,
+      ...base,
       students: matchStudent ? [matchStudent] : [],
       batches: ownBatch
-        ? (plain.batches || []).filter(
+        ? (base.batches || []).filter(
             (b: any) => String(b.name || '').toLowerCase() === String(ownBatch).toLowerCase()
           )
-        : plain.batches || [],
+        : base.batches || [],
       teachers: [],
       leaves: [],
-      challans: (plain.challans || []).filter(
+      challans: (base.challans || []).filter(
         (c: any) =>
           (ownId && String(c.studentId || '') === String(ownId)) ||
           String(c.studentName || '').trim().toLowerCase() ===
             String(ownName).trim().toLowerCase()
       ),
-      tests: (plain.tests || []).filter(
+      tests: (base.tests || []).filter(
         (t: any) =>
           (ownId && String(t.studentId || '') === String(ownId)) ||
           String(t.studentName || '').trim().toLowerCase() ===
@@ -99,7 +153,7 @@ function sanitizeWorkspaceForRole(doc: any, session: SessionPayload | null) {
   }
 
   if (role === 'Teacher') {
-    const matchTeacher = (plain.teachers || []).find(
+    const matchTeacher = (base.teachers || []).find(
       (t: any) =>
         (session?.teacherId && String(t.id) === String(session.teacherId)) ||
         (session?.email &&
@@ -114,10 +168,10 @@ function sanitizeWorkspaceForRole(doc: any, session: SessionPayload | null) {
     const ownTeacherName = matchTeacher?.name || session?.name || '';
 
     return {
-      ...plain,
+      ...base,
       challans: [],
-      teachers: matchTeacher ? [matchTeacher] : plain.teachers || [],
-      leaves: (plain.leaves || []).filter(
+      teachers: matchTeacher ? [matchTeacher] : base.teachers || [],
+      leaves: (base.leaves || []).filter(
         (lv: any) =>
           (!ownTeacherId && !ownTeacherName) ||
           (ownTeacherId && String(lv.teacherId || '') === String(ownTeacherId)) ||
@@ -127,20 +181,8 @@ function sanitizeWorkspaceForRole(doc: any, session: SessionPayload | null) {
     };
   }
 
-  return plain;
+  return base;
 }
-
-const TEACHER_ALLOWED_ACTIONS = new Set([
-  'EDIT_STUDENT',
-  'ADD_SYLLABUS_TOPIC',
-  'EDIT_SYLLABUS_TOPIC',
-  'TOGGLE_SYLLABUS_TOPIC',
-  'ADD_TEST',
-  'REPLY_DOUBT',
-  'REQUEST_TEACHER_LEAVE',
-]);
-
-const STUDENT_ALLOWED_ACTIONS = new Set(['ADD_DOUBT', 'EDIT_DOUBT']);
 
 export async function GET(req: NextRequest) {
   try {
@@ -155,23 +197,30 @@ export async function GET(req: NextRequest) {
     const sys =
       (await SystemState.findOne({ key: 'global' })) || (await SystemState.findOne({}));
     const wsId = session.workspaceId || 'trial_demo';
+    const matchedClient = (sys?.clients || []).find(
+      (c: any) => String(c.clientId) === String(wsId)
+    );
+    const defaultMods = Array.isArray(matchedClient?.enabledModules)
+      ? matchedClient.enabledModules
+      : [...DEFAULT_CLIENT_MODULES];
 
     let wsDoc = await CoachingData.findOne({ workspaceId: wsId });
     if (!wsDoc) {
       wsDoc = await CoachingData.create({
         workspaceId: wsId,
         tenantId: wsId,
-        instituteName: session.name || 'Coaching Academy',
-        planName: session.isTrial ? '4-Day Trial' : 'Pro Coaching',
-        studentLimit: session.isTrial ? 150 : 300,
+        instituteName: matchedClient?.instituteName || session.name || 'Coaching Academy',
+        planName: matchedClient?.planName || (session.isTrial ? '4-Day Trial' : 'Pro Coaching'),
+        studentLimit: Number(matchedClient?.studentLimit || (session.isTrial ? 150 : 300)),
         isTrial: Boolean(session.isTrial),
+        enabledModules: defaultMods,
       });
     }
 
     return NextResponse.json({
       ok: true,
       user: session,
-      data: sanitizeWorkspaceForRole(wsDoc, session),
+      data: sanitizeWorkspaceForRole(wsDoc, session, sys),
       announcements: sys?.announcements || [],
     });
   } catch (err: any) {
@@ -208,15 +257,37 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const sys =
+      (await SystemState.findOne({ key: 'global' })) || (await SystemState.findOne({}));
+    const matchedClient = (sys?.clients || []).find(
+      (c: any) => String(c.clientId) === String(workspaceId)
+    );
+    const defaultMods = Array.isArray(matchedClient?.enabledModules)
+      ? matchedClient.enabledModules
+      : [...DEFAULT_CLIENT_MODULES];
+
     let doc = await CoachingData.findOne({ workspaceId });
     if (!doc) {
       doc = await CoachingData.create({
         workspaceId,
         tenantId: workspaceId,
-        instituteName: session?.name || 'Coaching Academy',
-        planName: '4-Day Trial',
-        studentLimit: 150,
+        instituteName: matchedClient?.instituteName || session?.name || 'Coaching Academy',
+        planName: matchedClient?.planName || '4-Day Trial',
+        studentLimit: Number(matchedClient?.studentLimit || 150),
+        enabledModules: defaultMods,
       });
+    }
+
+    const activeModules = resolveEnabledModules(doc, sys, workspaceId);
+    const requiredModule = ACTION_MODULE_MAP[action];
+    if (requiredModule && !activeModules.includes(requiredModule)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message: `Module "${requiredModule}" is not enabled for this workspace.`,
+        },
+        { status: 403 }
+      );
     }
 
     doc.students = Array.isArray(doc.students) ? doc.students : [];
@@ -475,7 +546,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      data: sanitizeWorkspaceForRole(doc, session),
+      data: sanitizeWorkspaceForRole(doc, session, sys),
     });
   } catch (err: any) {
     console.error('COACHING_POST_ERROR:', err);

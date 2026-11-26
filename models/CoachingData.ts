@@ -1,27 +1,45 @@
-import mongoose, { Schema, models, model } from 'mongoose';
+import mongoose, { Schema, models } from 'mongoose';
 
 const CoachingDataSchema = new Schema(
   {
-    workspaceId: { type: String, required: true, unique: true },
-    instituteName: { type: String, default: 'Our Coaching™' },
+    workspaceId: { type: String, required: true, unique: true, index: true },
+    tenantId: { type: String, index: true },
+    instituteName: { type: String, default: 'Coaching Academy' },
     planName: { type: String, default: '4-Day Trial' },
     studentLimit: { type: Number, default: 150 },
+    isTrial: { type: Boolean, default: true },
     trialExtraDays: { type: Number, default: 0 },
-    students: { type: Array, default: [] },
-    batches: { type: Array, default: [] },
-    teachers: { type: Array, default: [] },
-    challans: { type: Array, default: [] },
-    tests: { type: Array, default: [] },
-    notes: { type: Array, default: [] },
-    syllabus: { type: Array, default: [] },
-    doubts: { type: Array, default: [] },
-    leaves: { type: Array, default: [] },
-    attendance: { type: Array, default: [] },
+    enabledModules: {
+      type: [String],
+      default: [
+        'alerts',
+        'students',
+        'batches',
+        'attendance',
+        'syllabus',
+        'fees',
+        'exams',
+        'doubts',
+        'weak',
+        'teachers',
+        'leaves',
+        'reports',
+        'ai',
+      ],
+    },
+    students: { type: [Schema.Types.Mixed], default: [] },
+    batches: { type: [Schema.Types.Mixed], default: [] },
+    teachers: { type: [Schema.Types.Mixed], default: [] },
+    challans: { type: [Schema.Types.Mixed], default: [] },
+    tests: { type: [Schema.Types.Mixed], default: [] },
+    syllabus: { type: [Schema.Types.Mixed], default: [] },
+    doubts: { type: [Schema.Types.Mixed], default: [] },
+    leaves: { type: [Schema.Types.Mixed], default: [] },
   },
-  { timestamps: true, strict: false }
+  { timestamps: true }
 );
 
-export const CoachingData =
-  models.CoachingData || model('CoachingData', CoachingDataSchema);
+const CoachingData =
+  models.CoachingData || mongoose.model('CoachingData', CoachingDataSchema);
 
 export default CoachingData;

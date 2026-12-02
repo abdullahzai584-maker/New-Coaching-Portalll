@@ -31,8 +31,19 @@ export function cleanText(value: unknown, max = 200): string {
   return s.length > max ? s.slice(0, max) : s;
 }
 
-export function cleanEmail(value: unknown): string {
+export const EMAIL_DOMAIN = 'our-service.pk';
+
+/** Every account email is `name@our-service.pk`. */
+export function normalizeEmailDomain(value: unknown): string {
   const s = cleanText(value, 254).toLowerCase();
+  if (!s) return '';
+  const at = s.lastIndexOf('@');
+  const local = (at === -1 ? s : s.slice(0, at)).trim();
+  return local ? `${local}@${EMAIL_DOMAIN}` : '';
+}
+
+export function cleanEmail(value: unknown): string {
+  const s = normalizeEmailDomain(value);
   return z.string().email().safeParse(s).success ? s : '';
 }
 

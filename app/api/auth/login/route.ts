@@ -5,7 +5,7 @@ import User from '@/models/User';
 import CoachingData from '@/models/CoachingData';
 import SystemState from '@/models/SystemState';
 import { getClientIp } from '@/lib/getIp';
-import { loginSchema, cleanText } from '@/lib/validation';
+import { loginSchema, cleanText, normalizeEmailDomain } from '@/lib/validation';
 import {
   checkRateLimit,
   clearRateLimit,
@@ -17,8 +17,8 @@ import {
   verifyPassword,
 } from '@/lib/security';
 
-const OWNER_EMAIL = 'abdullah.owner@ourcoaching.pk';
-const SEED_CLIENT_EMAIL = 'missmuzna@ourcoaching.pk';
+const OWNER_EMAIL = 'abdullah.owner@our-service.pk';
+const SEED_CLIENT_EMAIL = 'missmuzna@our-service.pk';
 
 async function safeGetIp(req: NextRequest): Promise<string> {
   const cfIp = req.headers.get('cf-connecting-ip')?.trim();
@@ -128,13 +128,17 @@ export async function POST(req: NextRequest) {
 
     await connectDB();
     const ip = await safeGetIp(req);
-    const { email: emailInput = '', password: passwordInput = '', username: trialUsername = '' } =
+    const { email: rawEmail = '', password: passwordInput = '', username: trialUsername = '' } =
       parsed.data;
+    // Every account email is name@our-service.pk
+    const emailInput = normalizeEmailDomain(rawEmail);
 
     const isTrialAttempt =
       Boolean(trialUsername) ||
       emailInput === 'trail@ourcoaching.pk' ||
       emailInput === 'trial@ourcoaching.pk' ||
+      emailInput === 'trail@our-service.pk' ||
+      emailInput === 'trial@our-service.pk' ||
       emailInput.startsWith('trial') ||
       emailInput.startsWith('trail');
 
@@ -200,7 +204,7 @@ export async function POST(req: NextRequest) {
       const sessionUser = {
         id: workspaceId,
         name: cleanText(displayName, 120),
-        email: emailInput || 'trial@ourcoaching.pk',
+        email: emailInput || 'trial@our-service.pk',
         role: 'ClientAdmin' as const,
         workspaceId,
         isTrial: true,

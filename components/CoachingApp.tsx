@@ -259,7 +259,7 @@ export default function CoachingApp() {
     try {
       const bodyPayload =
         modeOverride === 'trial' || loginTab === 'trial'
-          ? { username: trialName.trim() || 'Trial Coaching', email: 'trial@ourcoaching.pk' }
+          ? { username: trialName.trim() || 'Trial Coaching', email: 'trial@our-service.pk' }
           : { email: email.trim(), password };
 
       const res = await fetch('/api/auth/login', {

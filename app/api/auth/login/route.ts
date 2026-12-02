@@ -6,6 +6,7 @@ import CoachingData from '@/models/CoachingData';
 import SystemState from '@/models/SystemState';
 import { getClientIp } from '@/lib/getIp';
 import { loginSchema, cleanText, normalizeEmailDomain } from '@/lib/validation';
+import { ensureTrialDemoSeed } from '@/lib/demo';
 import {
   checkRateLimit,
   clearRateLimit,
@@ -180,9 +181,13 @@ export async function POST(req: NextRequest) {
           instituteName: cleanText(displayName, 120),
           planName: '4-Day Trial',
           studentLimit: 150,
+          isTrial: true,
           trialExtraDays: sys.trialExtraDays || 0,
         });
       }
+
+      // Trial/demo accounts always get demo data; normal users are never seeded.
+      await ensureTrialDemoSeed(workspace, true);
 
       sys.activityLogs = Array.isArray(sys.activityLogs) ? sys.activityLogs : [];
       sys.activityLogs.push({

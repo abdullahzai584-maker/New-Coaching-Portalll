@@ -14,6 +14,7 @@ import {
   type SessionPayload,
 } from '@/lib/security';
 import { coachingSchema, cleanText, cleanEmail, cleanNumber } from '@/lib/validation';
+import { ensureTrialDemoSeed } from '@/lib/demo';
 
 function stripSecrets(value: any): any {
   if (Array.isArray(value)) return value.map(stripSecrets);
@@ -196,6 +197,9 @@ export async function GET(req: NextRequest) {
         enabledModules: defaultMods,
       });
     }
+
+    // Trial/demo accounts always have demo data; normal users are never seeded.
+    await ensureTrialDemoSeed(wsDoc, Boolean(session.isTrial));
 
     return NextResponse.json({
       ok: true,

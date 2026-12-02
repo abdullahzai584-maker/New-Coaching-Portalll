@@ -1,34 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
 import User from '@/models/User';
 import CoachingData from '@/models/CoachingData';
 import SystemState from '@/models/SystemState';
 import { getClientIp } from '@/lib/getIp';
+import { loginSchema, cleanText } from '@/lib/validation';
+import {
+  checkRateLimit,
+  clearRateLimit,
+  hashPassword,
+  isHashed,
+  safeError,
+  setSessionCookie,
+  signSession,
+  verifyPassword,
+} from '@/lib/security';
 
-const PERMANENT_CLIENT = {
-  clientId: 'client_miss_muzna',
-  instituteName: 'Miss Muzna Coaching Academy',
-  ownerName: 'Miss Muzna',
-  ownerEmail: 'missmuzna@ourcoaching.pk',
-  ownerPass: 'missmuzna123',
-  planName: 'Pro Coaching',
-  studentLimit: 300,
-  monthlyFee: 'PKR 15,000',
-  monthlyFeeAmount: 15000,
-  status: 'Active',
-  billingStatus: 'Paid',
-  trialDaysLeft: 0,
-};
+const OWNER_EMAIL = 'abdullah.owner@ourcoaching.pk';
+const SEED_CLIENT_EMAIL = 'missmuzna@ourcoaching.pk';
 
-function signSession(payload: object, secret: string) {
-  const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', secret).update(data).digest('base64url');
-  return `${data}.${sig}`;
-}
-
-function safeGetIp(req: NextRequest): string {
+async function safeGetIp(req: NextRequest): Promise<string> {
   const cfIp = req.headers.get('cf-connecting-ip')?.trim();
   const realIp = req.headers.get('x-real-ip')?.trim();
   const xff = req.headers
@@ -39,19 +31,14 @@ function safeGetIp(req: NextRequest): string {
 
   let helperIp = '';
   try {
-    const ipFn = getClientIp as unknown as (r?: NextRequest) => string;
-    helperIp = String(ipFn(req) || '').trim();
+    const ipFn = getClientIp as unknown as (r?: NextRequest) => Promise<string>;
+    helperIp = String((await ipFn(req)) || '').trim();
   } catch {
     helperIp = '';
   }
 
   const candidate =
-    cfIp ||
-    realIp ||
-    (xff && xff.length > 0 ? xff[0] : '') ||
-    helperIp ||
-    '127.0.0.1';
-
+    cfIp || realIp || (xff && xff.length > 0 ? xff[0] : '') || helperIp || '127.0.0.1';
   return candidate.replace(/^::ffff:/, '').trim() || '127.0.0.1';
 }
 
@@ -59,7 +46,7 @@ function sanitizeIpForId(ip: string): string {
   return ip.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase() || 'unknown_ip';
 }
 
-async function createWorkspaceSafe(doc: Record<string, any>) {
+async function createWorkspaceSafe(doc: Record<string, unknown>) {
   try {
     return await CoachingData.create(doc);
   } catch (err: any) {
@@ -73,76 +60,76 @@ async function createWorkspaceSafe(doc: Record<string, any>) {
   }
 }
 
+/**
+ * Seeds the permanent demo client from environment configuration only.
+ * No password literal lives in source code. When the env value is absent the
+ * account is simply not (re)created; an existing account still works.
+ */
 async function ensurePermanentClientSeed(sys: any) {
+  const seedPassword = process.env.SEED_CLIENT_PASSWORD || '';
   sys.clients = Array.isArray(sys.clients) ? sys.clients : [];
+
   const existingIndex = sys.clients.findIndex(
     (c: any) =>
-      String(c?.ownerEmail || '').trim().toLowerCase() === PERMANENT_CLIENT.ownerEmail ||
-      String(c?.clientId || '').trim() === PERMANENT_CLIENT.clientId
+      String(c?.ownerEmail || '').trim().toLowerCase() === SEED_CLIENT_EMAIL ||
+      String(c?.clientId || '').trim() === 'client_miss_muzna'
   );
 
   if (existingIndex === -1) {
     sys.clients.push({
-      clientId: PERMANENT_CLIENT.clientId,
-      instituteName: PERMANENT_CLIENT.instituteName,
-      ownerEmail: PERMANENT_CLIENT.ownerEmail,
-      ownerPass: PERMANENT_CLIENT.ownerPass,
+      clientId: 'client_miss_muzna',
+      instituteName: 'Miss Muzna Coaching Academy',
+      ownerEmail: SEED_CLIENT_EMAIL,
+      ownerPass: seedPassword ? await hashPassword(seedPassword) : '',
       whatsapp: '',
-      planName: PERMANENT_CLIENT.planName,
-      studentLimit: PERMANENT_CLIENT.studentLimit,
-      monthlyFee: PERMANENT_CLIENT.monthlyFee,
-      monthlyFeeAmount: PERMANENT_CLIENT.monthlyFeeAmount,
-      status: PERMANENT_CLIENT.status,
-      billingStatus: PERMANENT_CLIENT.billingStatus,
-      trialDaysLeft: PERMANENT_CLIENT.trialDaysLeft,
+      planName: 'Pro Coaching',
+      studentLimit: 300,
+      monthlyFee: 'PKR 15,000',
+      monthlyFeeAmount: 15000,
+      status: 'Active',
+      billingStatus: 'Paid',
+      trialDaysLeft: 0,
     });
     sys.markModified('clients');
     await sys.save();
   }
 
-  const existingUser = await User.findOne({ email: PERMANENT_CLIENT.ownerEmail });
-  if (!existingUser) {
+  const existingUser = await User.findOne({ email: SEED_CLIENT_EMAIL });
+  if (!existingUser && seedPassword) {
     await User.create({
-      name: PERMANENT_CLIENT.ownerName,
-      email: PERMANENT_CLIENT.ownerEmail,
-      password: PERMANENT_CLIENT.ownerPass,
+      name: 'Miss Muzna',
+      email: SEED_CLIENT_EMAIL,
+      password: await hashPassword(seedPassword),
       role: 'ClientAdmin',
-      workspaceId: PERMANENT_CLIENT.clientId,
+      workspaceId: 'client_miss_muzna',
     }).catch(() => {});
   }
 
   const existingWorkspace = await CoachingData.findOne({
-    workspaceId: PERMANENT_CLIENT.clientId,
+    workspaceId: 'client_miss_muzna',
   });
   if (!existingWorkspace) {
     await createWorkspaceSafe({
-      workspaceId: PERMANENT_CLIENT.clientId,
-      tenantId: PERMANENT_CLIENT.clientId,
-      instituteName: PERMANENT_CLIENT.instituteName,
-      planName: PERMANENT_CLIENT.planName,
-      studentLimit: PERMANENT_CLIENT.studentLimit,
+      workspaceId: 'client_miss_muzna',
+      tenantId: 'client_miss_muzna',
+      instituteName: 'Miss Muzna Coaching Academy',
+      planName: 'Pro Coaching',
+      studentLimit: 300,
     }).catch(() => {});
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    await connectDB();
-    const body = await req.json();
-    const ip = safeGetIp(req);
-
-    const emailInput = String(body.email || '')
-      .trim()
-      .toLowerCase();
-    const passwordInput = String(body.password || '');
-    const trialUsername = String(body.username || '').trim();
-
-    let sys = await SystemState.findOne({ key: 'global' });
-    if (!sys) {
-      sys = await SystemState.create({ key: 'global' });
+    const parsed = loginSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json({ ok: false, message: 'Invalid login input.' }, { status: 400 });
     }
 
-    await ensurePermanentClientSeed(sys);
+    await connectDB();
+    const ip = await safeGetIp(req);
+    const { email: emailInput = '', password: passwordInput = '', username: trialUsername = '' } =
+      parsed.data;
 
     const isTrialAttempt =
       Boolean(trialUsername) ||
@@ -150,6 +137,24 @@ export async function POST(req: NextRequest) {
       emailInput === 'trial@ourcoaching.pk' ||
       emailInput.startsWith('trial') ||
       emailInput.startsWith('trail');
+
+    const rateKey = `login:${sanitizeIpForId(ip)}:${isTrialAttempt ? 'trial' : emailInput || 'unknown'}`;
+    const limit = await checkRateLimit(rateKey, 5, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        {
+          ok: false,
+          locked: true,
+          reason: 'Too many login attempts. Please try again in 15 minutes.',
+        },
+        { status: 429 }
+      );
+    }
+
+    const sys = (await SystemState.findOne({ key: 'global' })) ||
+      (await SystemState.create({ key: 'global' }));
+
+    await ensurePermanentClientSeed(sys);
 
     if (sys.trialKilled && isTrialAttempt) {
       return NextResponse.json({
@@ -161,48 +166,45 @@ export async function POST(req: NextRequest) {
 
     if (isTrialAttempt) {
       const displayName = trialUsername || 'Trial Coaching';
-      const ipKey = sanitizeIpForId(ip);
-      const workspaceId = `trial_ip_${ipKey}`;
+      const workspaceId = `trial_ip_${sanitizeIpForId(ip)}`;
 
       let workspace = await CoachingData.findOne({ workspaceId });
       if (!workspace) {
         workspace = await createWorkspaceSafe({
           workspaceId,
           tenantId: workspaceId,
-          instituteName: displayName,
+          instituteName: cleanText(displayName, 120),
           planName: '4-Day Trial',
           studentLimit: 150,
           trialExtraDays: sys.trialExtraDays || 0,
         });
       }
 
-      sys.activityLogs = sys.activityLogs || [];
+      sys.activityLogs = Array.isArray(sys.activityLogs) ? sys.activityLogs : [];
       sys.activityLogs.push({
         time: new Date().toISOString(),
-        actor: `${displayName} (Trial)`,
+        actor: `${cleanText(displayName, 120)} (Trial)`,
         action: `Trial login (${workspaceId})`,
         ip,
       });
       sys.markModified('activityLogs');
 
-      sys.trialIpRegistry = sys.trialIpRegistry || [];
+      sys.trialIpRegistry = Array.isArray(sys.trialIpRegistry) ? sys.trialIpRegistry : [];
       if (!sys.trialIpRegistry.includes(ip)) {
         sys.trialIpRegistry.push(ip);
         sys.markModified('trialIpRegistry');
       }
       await sys.save();
+      await clearRateLimit(rateKey);
 
       const sessionUser = {
         id: workspaceId,
-        name: displayName,
+        name: cleanText(displayName, 120),
         email: emailInput || 'trial@ourcoaching.pk',
-        role: 'ClientAdmin',
+        role: 'ClientAdmin' as const,
         workspaceId,
         isTrial: true,
       };
-
-      const secret = process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
-      const token = signSession(sessionUser, secret);
 
       const res = NextResponse.json({
         ok: true,
@@ -210,19 +212,12 @@ export async function POST(req: NextRequest) {
         data: workspace,
         announcements: sys.announcements || [],
       });
-
-      res.cookies.set('oc_session', token, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-        path: '/',
-        maxAge: 60 * 60 * 24 * 7,
-      });
+      setSessionCookie(res, signSession(sessionUser));
       return res;
     }
 
     if (!emailInput) {
-      return NextResponse.json({ ok: false, message: 'Email is required' }, { status: 400 });
+      return NextResponse.json({ ok: false, message: 'Email is required.' }, { status: 400 });
     }
 
     const dbUser = await User.findOne({ email: emailInput });
@@ -230,19 +225,37 @@ export async function POST(req: NextRequest) {
       (c: any) => String(c?.ownerEmail || '').trim().toLowerCase() === emailInput
     );
 
-    if (!dbUser && !matchedClientDoc) {
-      return NextResponse.json({ ok: false, message: 'User not found in database' }, { status: 401 });
+    let storedPassword = dbUser?.password || matchedClientDoc?.ownerPass || '';
+
+    // Secure bootstrap for the platform owner: configured via env, never via
+    // a client-supplied password (the old self-service role escalation was removed).
+    if (emailInput === OWNER_EMAIL && !dbUser) {
+      const ownerPassword = process.env.PLATFORM_OWNER_PASSWORD || '';
+      if (!ownerPassword || !passwordInput) {
+        return NextResponse.json(
+          { ok: false, message: 'Invalid email or password.' },
+          { status: 401 }
+        );
+      }
+      await User.create({
+        name: 'Platform Owner',
+        email: OWNER_EMAIL,
+        password: await hashPassword(ownerPassword),
+        role: 'PlatformOwner',
+        workspaceId: 'owner_workspace',
+      });
+      storedPassword = await hashPassword(ownerPassword);
     }
 
-    if (emailInput === 'abdullah.owner@ourcoaching.pk' && passwordInput && dbUser) {
-      dbUser.password = passwordInput;
-      dbUser.role = 'PlatformOwner';
-      await dbUser.save();
-    }
+    const passwordOk =
+      Boolean(passwordInput) && Boolean(storedPassword) &&
+      (await verifyPassword(passwordInput, storedPassword));
 
-    const expectedPass = dbUser?.password || matchedClientDoc?.ownerPass || '';
-    if (expectedPass && expectedPass !== passwordInput) {
-      return NextResponse.json({ ok: false, message: 'Invalid password' }, { status: 401 });
+    if (!passwordOk) {
+      return NextResponse.json(
+        { ok: false, message: 'Invalid email or password.' },
+        { status: 401 }
+      );
     }
 
     const clientDoc =
@@ -257,6 +270,17 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // Upgrade legacy plaintext values to bcrypt on successful login.
+    if (dbUser && !isHashed(String(dbUser.password || ''))) {
+      dbUser.password = await hashPassword(passwordInput);
+      await dbUser.save().catch(() => {});
+    }
+    if (matchedClientDoc && matchedClientDoc.ownerPass && !isHashed(String(matchedClientDoc.ownerPass))) {
+      matchedClientDoc.ownerPass = await hashPassword(passwordInput);
+      sys.markModified('clients');
+      await sys.save().catch(() => {});
+    }
+
     const workspaceId = dbUser?.workspaceId || clientDoc?.clientId || 'default_workspace';
     let workspace = await CoachingData.findOne({ workspaceId });
     if (!workspace) {
@@ -265,34 +289,32 @@ export async function POST(req: NextRequest) {
         tenantId: workspaceId,
         instituteName: clientDoc?.instituteName || 'Our Coaching™',
         planName: clientDoc?.planName || 'Starter Coaching',
-        studentLimit: clientDoc?.studentLimit || 150,
+        studentLimit: Number(clientDoc?.studentLimit || 150),
       });
     }
 
     const actorName = dbUser?.name || clientDoc?.instituteName || emailInput;
     const actorRole = dbUser?.role || 'ClientAdmin';
 
-    sys.activityLogs = sys.activityLogs || [];
+    sys.activityLogs = Array.isArray(sys.activityLogs) ? sys.activityLogs : [];
     sys.activityLogs.push({
       time: new Date().toISOString(),
-      actor: `${actorName} (${actorRole})`,
+      actor: `${cleanText(String(actorName), 120)} (${actorRole})`,
       action: 'Logged in',
       ip,
     });
     sys.markModified('activityLogs');
     await sys.save();
+    await clearRateLimit(rateKey);
 
     const sessionUser = {
       id: dbUser ? String(dbUser._id) : workspaceId,
-      name: actorName,
+      name: cleanText(String(actorName), 120),
       email: emailInput,
       role: actorRole,
       workspaceId,
       isTrial: false,
     };
-
-    const secret = process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
-    const token = signSession(sessionUser, secret);
 
     const res = NextResponse.json({
       ok: true,
@@ -300,20 +322,9 @@ export async function POST(req: NextRequest) {
       data: workspace,
       announcements: sys.announcements || [],
     });
-
-    res.cookies.set('oc_session', token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-    });
+    setSessionCookie(res, signSession(sessionUser as any));
     return res;
-  } catch (err: any) {
-    console.error('LOGIN_ROUTE_ERROR:', err);
-    return NextResponse.json(
-      { ok: false, message: err?.message || 'Server login error' },
-      { status: 500 }
-    );
+  } catch (err) {
+    return safeError('LOGIN_ROUTE_ERROR:', err);
   }
 }

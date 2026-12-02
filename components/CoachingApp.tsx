@@ -383,19 +383,30 @@ export default function CoachingApp() {
 
   const handleExitPreviewToOwner = async () => {
     if (!ownerAccount) return;
+    if (!password) {
+      notify('Enter the owner password to return to the Owner Portal.');
+      return;
+    }
     try {
-      await fetch('/api/auth/login', {
+      const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: ownerAccount.email,
-          password: password || undefined,
+          password,
         }),
-      }).catch(() => {});
+      });
+      const json = await res.json();
+      if (!json.ok || !checkOwnerRole(json.user?.role)) {
+        notify(json.message || 'Could not verify the owner password.');
+        return;
+      }
+      setUser(json.user);
+      setOwnerAccount(json.user);
     } catch {
-      // ignore
+      notify('Network error during login');
+      return;
     }
-    setUser(ownerAccount);
     setActiveNav('owner_clients');
     setMobileMenuOpen(false);
     await loadOwnerData();

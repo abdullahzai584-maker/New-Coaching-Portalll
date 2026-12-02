@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
+import { clearSessionCookie } from '@/lib/security';
 
 export async function POST() {
   const res = NextResponse.json({ ok: true });
-  res.cookies.delete('oc_token');
+  clearSessionCookie(res);
   return res;
 }

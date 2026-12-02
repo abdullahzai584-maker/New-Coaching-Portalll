@@ -1,47 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
 import { connectDB } from '@/lib/mongodb';
 import CoachingData from '@/models/CoachingData';
 import SystemState from '@/models/SystemState';
 import User from '@/models/User';
 import { DEFAULT_CLIENT_MODULES } from '@/app/api/owner/route';
+import {
+  sessionFromRequest,
+  unauthorized,
+  badRequest,
+  forbidden,
+  safeError,
+  hashPassword,
+  type SessionPayload,
+} from '@/lib/security';
+import { coachingSchema, cleanText, cleanEmail, cleanNumber } from '@/lib/validation';
 
-type Role = 'Owner' | 'PlatformOwner' | 'ClientAdmin' | 'Teacher' | 'Student';
-
-interface SessionPayload {
-  id: string;
-  name: string;
-  email?: string;
-  role: Role;
-  workspaceId: string;
-  isTrial?: boolean;
-  studentId?: string;
-  teacherId?: string;
-}
-
-function getSecret() {
-  return process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
-}
-
-function verifySession(token?: string): SessionPayload | null {
-  if (!token || !token.includes('.')) return null;
-  const [data, sig] = token.split('.');
-  if (!data || !sig) return null;
-  const expected = crypto
-    .createHmac('sha256', getSecret())
-    .update(data)
-    .digest('base64url');
-
-  const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expected);
-  if (sigBuf.length !== expBuf.length) return null;
-  if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
-
-  try {
-    return JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
-  } catch {
-    return null;
+function stripSecrets(value: any): any {
+  if (Array.isArray(value)) return value.map(stripSecrets);
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (key === 'password' || key === 'ownerPass' || key === 'ownerPassHash') continue;
+      out[key] = stripSecrets(val);
+    }
+    return out;
   }
+  return value;
 }
 
 function computeGrade(obtained: number, total: number): string {
@@ -187,12 +171,8 @@ function sanitizeWorkspaceForRole(doc: any, session: SessionPayload | null, sys:
 export async function GET(req: NextRequest) {
   try {
     await connectDB();
-    const token = req.cookies.get('oc_session')?.value;
-    const session = verifySession(token);
-
-    if (!session) {
-      return NextResponse.json({ ok: false, user: null }, { status: 401 });
-    }
+    const session = sessionFromRequest(req);
+    if (!session) return unauthorized();
 
     const sys =
       (await SystemState.findOne({ key: 'global' })) || (await SystemState.findOne({}));
@@ -219,29 +199,28 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      user: session,
-      data: sanitizeWorkspaceForRole(wsDoc, session, sys),
+      user: stripSecrets(session),
+      data: stripSecrets(sanitizeWorkspaceForRole(wsDoc, session, sys)),
       announcements: sys?.announcements || [],
     });
-  } catch (err: any) {
-    console.error('COACHING_GET_ERROR:', err);
-    return NextResponse.json(
-      { ok: false, message: err?.message || 'Failed to load workspace' },
-      { status: 500 }
-    );
+  } catch (err) {
+    return safeError('COACHING_GET_ERROR:', err);
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
     await connectDB();
-    const token = req.cookies.get('oc_session')?.value;
-    const session = verifySession(token);
-    const body = await req.json();
-    const action = String(body?.action || '');
-    const payload = body?.payload || {};
+    const session = sessionFromRequest(req);
+    if (!session) return unauthorized();
 
-    const workspaceId = String(session?.workspaceId || payload?.workspaceId || 'trial_demo');
+    const parsed = coachingSchema.safeParse(await req.json());
+    if (!parsed.success) return badRequest('Invalid request.');
+    const action = parsed.data.action;
+    const payload = (parsed.data.payload || {}) as Record<string, unknown>;
+
+    // Tenant id always comes from the verified session, never from the client.
+    const workspaceId = session.workspaceId;
 
     if (session?.role === 'Teacher' && !TEACHER_ALLOWED_ACTIONS.has(action)) {
       return NextResponse.json(
@@ -300,33 +279,33 @@ export async function POST(req: NextRequest) {
     doc.leaves = Array.isArray(doc.leaves) ? doc.leaves : [];
 
     if (action === 'ADD_STUDENT') {
-      const stuId = payload.id || `stu_${Date.now()}`;
-      const cleanEmail = String(payload.email || '')
-        .trim()
-        .toLowerCase();
-      const cleanPass = String(payload.password || '123456').trim() || '123456';
+      const cleanPass = cleanText(payload.password, 200);
+      if (cleanPass.length < 6) return badRequest('Password must be at least 6 characters.');
+      const stuId = `stu_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const stuEmail = cleanEmail(payload.email);
+      const passwordHash = await hashPassword(cleanPass);
 
       doc.students.push({
         id: stuId,
-        name: String(payload.name || '').trim(),
-        fatherName: String(payload.fatherName || '').trim(),
-        email: cleanEmail,
-        password: cleanPass,
-        batch: String(payload.batch || '10th Science').trim(),
-        phone: String(payload.phone || '').trim(),
+        name: cleanText(payload.name, 120),
+        fatherName: cleanText(payload.fatherName, 120),
+        email: stuEmail,
+        password: passwordHash,
+        batch: cleanText(payload.batch, 80) || '10th Science',
+        phone: cleanText(payload.phone, 40),
         absentCount: 0,
         todayAttendance: 'Present',
       });
       doc.markModified('students');
 
-      if (cleanEmail) {
+      if (stuEmail) {
         await User.findOneAndUpdate(
-          { email: cleanEmail },
+          { email: stuEmail },
           {
             $set: {
-              name: String(payload.name || cleanEmail).trim(),
-              email: cleanEmail,
-              password: cleanPass,
+              name: cleanText(payload.name, 120) || stuEmail,
+              email: stuEmail,
+              password: passwordHash,
               role: 'Student',
               workspaceId,
               studentId: stuId,
@@ -340,15 +319,17 @@ export async function POST(req: NextRequest) {
         String(s.id) === String(payload.id)
           ? {
               ...s,
-              ...(payload.name !== undefined ? { name: payload.name } : {}),
-              ...(payload.fatherName !== undefined ? { fatherName: payload.fatherName } : {}),
-              ...(payload.batch !== undefined ? { batch: payload.batch } : {}),
-              ...(payload.phone !== undefined ? { phone: payload.phone } : {}),
+              ...(payload.name !== undefined ? { name: cleanText(payload.name, 120) } : {}),
+              ...(payload.fatherName !== undefined
+                ? { fatherName: cleanText(payload.fatherName, 120) }
+                : {}),
+              ...(payload.batch !== undefined ? { batch: cleanText(payload.batch, 80) } : {}),
+              ...(payload.phone !== undefined ? { phone: cleanText(payload.phone, 40) } : {}),
               ...(payload.todayAttendance !== undefined
-                ? { todayAttendance: payload.todayAttendance }
+                ? { todayAttendance: cleanText(payload.todayAttendance, 20) }
                 : {}),
               ...(payload.absentCount !== undefined
-                ? { absentCount: Number(payload.absentCount) }
+                ? { absentCount: cleanNumber(payload.absentCount, 0, 10000) }
                 : {}),
             }
           : s
@@ -367,12 +348,12 @@ export async function POST(req: NextRequest) {
       }
     } else if (action === 'ADD_BATCH') {
       doc.batches.push({
-        id: payload.id || `bat_${Date.now()}`,
-        name: String(payload.name || '').trim(),
-        teacherId: payload.teacherId || '',
-        teacher: String(payload.teacher || '').trim(),
-        schedule: String(payload.schedule || '').trim(),
-        fee: Number(payload.fee || 0),
+        id: `bat_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        name: cleanText(payload.name, 120),
+        teacherId: cleanText(payload.teacherId, 80),
+        teacher: cleanText(payload.teacher, 120),
+        schedule: cleanText(payload.schedule, 200),
+        fee: cleanNumber(payload.fee, 0, 10_000_000),
       });
       doc.markModified('batches');
     } else if (action === 'EDIT_BATCH') {
@@ -380,41 +361,41 @@ export async function POST(req: NextRequest) {
         String(b.id) === String(payload.id)
           ? {
               ...b,
-              name: String(payload.name ?? b.name ?? '').trim(),
-              teacherId: payload.teacherId ?? b.teacherId ?? '',
-              teacher: String(payload.teacher ?? b.teacher ?? '').trim(),
-              schedule: String(payload.schedule ?? b.schedule ?? '').trim(),
-              fee: Number(payload.fee ?? b.fee ?? 0),
+              name: cleanText(payload.name ?? b.name, 120),
+              teacherId: cleanText(payload.teacherId ?? b.teacherId, 80),
+              teacher: cleanText(payload.teacher ?? b.teacher, 120),
+              schedule: cleanText(payload.schedule ?? b.schedule, 200),
+              fee: cleanNumber(payload.fee ?? b.fee, 0, 10_000_000),
             }
           : b
       );
       doc.markModified('batches');
     } else if (action === 'ADD_TEACHER') {
-      const tchId = payload.id || `tch_${Date.now()}`;
-      const cleanEmail = String(payload.email || '')
-        .trim()
-        .toLowerCase();
-      const cleanPass = String(payload.password || 'teacher123').trim() || 'teacher123';
+      const cleanPass = cleanText(payload.password, 200);
+      if (cleanPass.length < 6) return badRequest('Password must be at least 6 characters.');
+      const tchId = `tch_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const tchEmail = cleanEmail(payload.email);
+      const passwordHash = await hashPassword(cleanPass);
 
       doc.teachers.push({
         id: tchId,
-        name: String(payload.name || '').trim(),
-        subject: String(payload.subject || '').trim(),
-        phone: String(payload.phone || '').trim(),
-        email: cleanEmail,
-        password: cleanPass,
-        salary: Number(payload.salary || 0),
+        name: cleanText(payload.name, 120),
+        subject: cleanText(payload.subject, 80),
+        phone: cleanText(payload.phone, 40),
+        email: tchEmail,
+        password: passwordHash,
+        salary: cleanNumber(payload.salary, 0, 10_000_000),
       });
       doc.markModified('teachers');
 
-      if (cleanEmail) {
+      if (tchEmail) {
         await User.findOneAndUpdate(
-          { email: cleanEmail },
+          { email: tchEmail },
           {
             $set: {
-              name: String(payload.name || cleanEmail).trim(),
-              email: cleanEmail,
-              password: cleanPass,
+              name: cleanText(payload.name, 120) || tchEmail,
+              email: tchEmail,
+              password: passwordHash,
               role: 'Teacher',
               workspaceId,
               teacherId: tchId,
@@ -438,13 +419,13 @@ export async function POST(req: NextRequest) {
       doc.markModified('teachers');
     } else if (action === 'ADD_CHALLAN') {
       doc.challans.push({
-        id: payload.id || `fee_${Date.now()}`,
-        studentId: payload.studentId || '',
-        studentName: String(payload.studentName || 'Student').trim(),
-        month: String(payload.month || '').trim(),
-        amount: Number(payload.amount || 0),
-        dueDate: String(payload.dueDate || '').trim(),
-        status: payload.status || 'Pending',
+        id: `fee_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        studentId: cleanText(payload.studentId, 80),
+        studentName: cleanText(payload.studentName, 120) || 'Student',
+        month: cleanText(payload.month, 40),
+        amount: cleanNumber(payload.amount, 0, 100_000_000),
+        dueDate: cleanText(payload.dueDate, 40),
+        status: cleanText(payload.status, 20) || 'Pending',
       });
       doc.markModified('challans');
     } else if (action === 'MARK_CHALLAN_PAID') {
@@ -453,14 +434,14 @@ export async function POST(req: NextRequest) {
       );
       doc.markModified('challans');
     } else if (action === 'ADD_TEST') {
-      const obt = Number(payload.obtainedMarks || 0);
-      const tot = Number(payload.totalMarks || 100);
+      const obt = cleanNumber(payload.obtainedMarks, 0, 100000);
+      const tot = cleanNumber(payload.totalMarks, 1, 100000) || 100;
       doc.tests.push({
-        id: payload.id || `tst_${Date.now()}`,
-        title: String(payload.title || '').trim(),
-        subject: String(payload.subject || '').trim(),
-        studentId: payload.studentId || '',
-        studentName: String(payload.studentName || 'Student').trim(),
+        id: `tst_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        title: cleanText(payload.title, 120),
+        subject: cleanText(payload.subject, 80),
+        studentId: cleanText(payload.studentId, 80),
+        studentName: cleanText(payload.studentName, 120) || 'Student',
         obtainedMarks: obt,
         totalMarks: tot,
         grade: computeGrade(obt, tot),
@@ -468,10 +449,10 @@ export async function POST(req: NextRequest) {
       doc.markModified('tests');
     } else if (action === 'ADD_SYLLABUS_TOPIC') {
       doc.syllabus.push({
-        id: payload.id || `syl_${Date.now()}`,
-        subject: String(payload.subject || '').trim(),
-        chapter: String(payload.chapter || '').trim(),
-        topic: String(payload.topic || '').trim(),
+        id: `syl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        subject: cleanText(payload.subject, 80),
+        chapter: cleanText(payload.chapter, 120),
+        topic: cleanText(payload.topic, 200),
         completed: Boolean(payload.completed),
       });
       doc.markModified('syllabus');
@@ -480,9 +461,9 @@ export async function POST(req: NextRequest) {
         String(item.id) === String(payload.id)
           ? {
               ...item,
-              subject: String(payload.subject ?? item.subject ?? '').trim(),
-              chapter: String(payload.chapter ?? item.chapter ?? '').trim(),
-              topic: String(payload.topic ?? item.topic ?? '').trim(),
+              subject: cleanText(payload.subject ?? item.subject, 80),
+              chapter: cleanText(payload.chapter ?? item.chapter, 120),
+              topic: cleanText(payload.topic ?? item.topic, 200),
             }
           : item
       );
@@ -494,10 +475,10 @@ export async function POST(req: NextRequest) {
       doc.markModified('syllabus');
     } else if (action === 'ADD_DOUBT') {
       doc.doubts.push({
-        id: payload.id || `dbt_${Date.now()}`,
-        subject: String(payload.subject || '').trim(),
-        question: String(payload.question || '').trim(),
-        askedBy: session?.name || payload.askedBy || 'Student',
+        id: `dbt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        subject: cleanText(payload.subject, 80),
+        question: cleanText(payload.question, 2000),
+        askedBy: cleanText(session?.name || payload.askedBy, 120) || 'Student',
         reply: '',
       });
       doc.markModified('doubts');
@@ -506,8 +487,8 @@ export async function POST(req: NextRequest) {
         String(db.id) === String(payload.id)
           ? {
               ...db,
-              subject: String(payload.subject ?? db.subject ?? '').trim(),
-              question: String(payload.question ?? db.question ?? '').trim(),
+              subject: cleanText(payload.subject ?? db.subject, 80),
+              question: cleanText(payload.question ?? db.question, 2000),
             }
           : db
       );
@@ -515,17 +496,17 @@ export async function POST(req: NextRequest) {
     } else if (action === 'REPLY_DOUBT') {
       doc.doubts = doc.doubts.map((db: any) =>
         String(db.id) === String(payload.id)
-          ? { ...db, reply: String(payload.reply || '').trim() }
+          ? { ...db, reply: cleanText(payload.reply, 2000) }
           : db
       );
       doc.markModified('doubts');
     } else if (action === 'REQUEST_TEACHER_LEAVE') {
       doc.leaves.push({
-        id: payload.id || `lv_${Date.now()}`,
-        teacherId: payload.teacherId || session?.teacherId || '',
-        teacherName: String(payload.teacherName || session?.name || 'Teacher').trim(),
-        date: String(payload.date || '').trim(),
-        reason: String(payload.reason || '').trim(),
+        id: `lv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        teacherId: cleanText(payload.teacherId || session?.teacherId, 80),
+        teacherName: cleanText(payload.teacherName || session?.name, 120) || 'Teacher',
+        date: cleanText(payload.date, 40),
+        reason: cleanText(payload.reason, 1000),
         status: 'Pending',
       });
       doc.markModified('leaves');
@@ -535,10 +516,10 @@ export async function POST(req: NextRequest) {
       );
       doc.markModified('leaves');
     } else if (action === 'REQUEST_UPGRADE') {
-      const nextPlan = String(payload.planName || doc.planName || 'Pro Coaching');
+      const nextPlan = cleanText(payload.planName || doc.planName, 80) || 'Pro Coaching';
       const nextIsTrial = /trial/i.test(nextPlan);
       doc.planName = nextPlan;
-      doc.studentLimit = Number(payload.studentLimit || doc.studentLimit || 300);
+      doc.studentLimit = cleanNumber(payload.studentLimit || doc.studentLimit, 1, 100000) || 300;
       doc.isTrial = nextIsTrial;
     }
 
@@ -546,13 +527,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      data: sanitizeWorkspaceForRole(doc, session, sys),
+      data: stripSecrets(sanitizeWorkspaceForRole(doc, session, sys)),
     });
-  } catch (err: any) {
-    console.error('COACHING_POST_ERROR:', err);
-    return NextResponse.json(
-      { ok: false, message: err?.message || 'Failed to save action' },
-      { status: 500 }
-    );
+  } catch (err) {
+    return safeError('COACHING_POST_ERROR:', err);
   }
 }

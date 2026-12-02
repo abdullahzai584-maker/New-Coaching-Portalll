@@ -1,38 +1,40 @@
-import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { NextRequest, NextResponse } from 'next/server';
 import { connectDB } from '@/lib/mongodb';
-import { CoachingData } from '@/models/CoachingData';
+import CoachingData from '@/models/CoachingData';
 import { getClientIp } from '@/lib/getIp';
+import {
+  sessionFromRequest,
+  unauthorized,
+  forbidden,
+  badRequest,
+  safeError,
+  checkRateLimit,
+} from '@/lib/security';
+import { attendanceSchema } from '@/lib/validation';
 
-const SESSION_SECRET = process.env.SESSION_SECRET || 'our-coaching-super-secret-key-2026';
-
-function verifyToken(token: string) {
+export async function POST(req: NextRequest) {
   try {
-    const crypto = require('crypto');
-    const [b64, sig] = token.split('.');
-    if (!b64 || !sig) return null;
-    const expected = crypto.createHmac('sha256', SESSION_SECRET).update(b64).digest('hex');
-    if (sig !== expected) return null;
-    return JSON.parse(Buffer.from(b64, 'base64url').toString('utf8'));
-  } catch {
-    return null;
-  }
-}
+    const session = sessionFromRequest(req);
+    if (!session) return unauthorized();
 
-export async function POST(req: Request) {
-  try {
+    const parsed = attendanceSchema.safeParse(await req.json());
+    if (!parsed.success) return badRequest('Invalid attendance request.');
+    const { action, studentId, status } = parsed.data;
+
+    const rate = await checkRateLimit(
+      `attendance:${session.workspaceId}:${session.id}`,
+      60,
+      10 * 60 * 1000
+    );
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { ok: false, message: 'Too many attendance requests. Please slow down.' },
+        { status: 429 }
+      );
+    }
+
     await connectDB();
-    const cookieStore = await cookies();
-    const token = cookieStore.get('oc_session')?.value;
-    if (!token) return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 401 });
-
-    const session = verifyToken(token);
-    if (!session) return NextResponse.json({ ok: false, message: 'Invalid session' }, { status: 401 });
-
-    const body = await req.json();
-    const action = body?.action;
     const ip = await getClientIp();
-
     const ws = await CoachingData.findOne({ workspaceId: session.workspaceId });
     if (!ws) return NextResponse.json({ ok: false, message: 'Workspace not found' }, { status: 404 });
 
@@ -41,14 +43,10 @@ export async function POST(req: Request) {
     }
 
     if (action === 'TOGGLE_IP_LOCK') {
-      if (session.role !== 'Teacher' && session.role !== 'ClientAdmin') {
-        return NextResponse.json({ ok: false, message: 'Only Teacher or Coaching Admin can toggle IP lock' }, { status: 403 });
-      }
+      if (session.role !== 'Teacher' && session.role !== 'ClientAdmin') return forbidden();
       const nextEnabled = !ws.ipAttendanceLock.enabled;
       ws.ipAttendanceLock.enabled = nextEnabled;
-      if (nextEnabled) {
-        ws.ipAttendanceLock.allowedCoachingIp = ip;
-      }
+      if (nextEnabled) ws.ipAttendanceLock.allowedCoachingIp = ip;
       ws.markModified('ipAttendanceLock');
       await ws.save();
       return NextResponse.json({
@@ -59,32 +57,36 @@ export async function POST(req: Request) {
     }
 
     if (action === 'TEACHER_MARK') {
-      if (session.role !== 'Teacher' && session.role !== 'ClientAdmin') {
-        return NextResponse.json({ ok: false, message: 'Only Teacher or Coaching Admin can mark attendance' }, { status: 403 });
-      }
-      if (ws.ipAttendanceLock.enabled && ws.ipAttendanceLock.allowedCoachingIp && ws.ipAttendanceLock.allowedCoachingIp !== ip) {
+      if (session.role !== 'Teacher' && session.role !== 'ClientAdmin') return forbidden();
+      if (
+        ws.ipAttendanceLock.enabled &&
+        ws.ipAttendanceLock.allowedCoachingIp &&
+        ws.ipAttendanceLock.allowedCoachingIp !== ip
+      ) {
         return NextResponse.json({
           ok: false,
           message: `Blocked! Your IP (${ip}) does not match allowed coaching IP (${ws.ipAttendanceLock.allowedCoachingIp}).`,
         });
       }
 
-      const student = ws.students.find((s: any) => s.id === body.studentId);
+      const students = Array.isArray(ws.students) ? ws.students : [];
+      const student = students.find((s: any) => String(s.id) === String(studentId));
       if (!student) return NextResponse.json({ ok: false, message: 'Student not found' }, { status: 404 });
 
-      const status = body.status === 'Absent' ? 'Absent' : 'Present';
-      student.todayAttendance = status;
+      const mark = status === 'Absent' ? 'Absent' : 'Present';
+      student.todayAttendance = mark;
       student.attendanceMarkedBy = session.name;
       student.attendanceIp = ip;
 
-      if (status === 'Absent') {
+      if (mark === 'Absent') {
         student.absentCount = Number(student.absentCount || 0) + 1;
         student.lastAbsentDate = new Date().toISOString().slice(0, 10);
       }
 
+      ws.attendanceLogs = Array.isArray(ws.attendanceLogs) ? ws.attendanceLogs : [];
       ws.attendanceLogs.push({
         studentName: student.name,
-        status,
+        status: mark,
         markedBy: session.name,
         ip,
         time: new Date().toLocaleString(),
@@ -94,30 +96,39 @@ export async function POST(req: Request) {
       ws.markModified('attendanceLogs');
       await ws.save();
 
-      return NextResponse.json({
-        ok: true,
-        message: `${student.name} marked ${status}`,
-        data: ws,
-      });
+      return NextResponse.json({ ok: true, message: `${student.name} marked ${mark}`, data: ws });
     }
 
     if (action === 'STUDENT_SELF_PRESENT') {
-      if (ws.ipAttendanceLock.enabled && ws.ipAttendanceLock.allowedCoachingIp && ws.ipAttendanceLock.allowedCoachingIp !== ip) {
+      if (session.role !== 'Student') return forbidden();
+      if (
+        ws.ipAttendanceLock.enabled &&
+        ws.ipAttendanceLock.allowedCoachingIp &&
+        ws.ipAttendanceLock.allowedCoachingIp !== ip
+      ) {
         return NextResponse.json({
           ok: false,
           message: `Self-present denied! You must be connected to coaching Wi-Fi/IP (${ws.ipAttendanceLock.allowedCoachingIp}). Current IP: ${ip}`,
         });
       }
 
+      const students = Array.isArray(ws.students) ? ws.students : [];
       const student =
-        ws.students.find((s: any) => s.email?.toLowerCase() === session.email?.toLowerCase()) || ws.students[0];
+        students.find((s: any) => String(s.id) === String(session.studentId)) ||
+        students.find(
+          (s: any) =>
+            session.email && String(s.email || '').toLowerCase() === String(session.email).toLowerCase()
+        );
 
-      if (!student) return NextResponse.json({ ok: false, message: 'Student profile not found' }, { status: 404 });
+      if (!student) {
+        return NextResponse.json({ ok: false, message: 'Student profile not found' }, { status: 404 });
+      }
 
       student.todayAttendance = 'Present';
       student.attendanceMarkedBy = 'Self (IP Verified)';
       student.attendanceIp = ip;
 
+      ws.attendanceLogs = Array.isArray(ws.attendanceLogs) ? ws.attendanceLogs : [];
       ws.attendanceLogs.push({
         studentName: student.name,
         status: 'Present',
@@ -137,8 +148,8 @@ export async function POST(req: Request) {
       });
     }
 
-    return NextResponse.json({ ok: false, message: 'Invalid attendance action' }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json({ ok: false, message: err.message || 'Server error' }, { status: 500 });
+    return badRequest('Invalid attendance action.');
+  } catch (err) {
+    return safeError('ATTENDANCE_ROUTE_ERROR:', err);
   }
 }

@@ -1,9 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
 import { connectDB } from '@/lib/mongodb';
 import SystemState from '@/models/SystemState';
 import User from '@/models/User';
 import CoachingData from '@/models/CoachingData';
+import {
+  sessionFromRequest,
+  unauthorized,
+  forbidden,
+  badRequest,
+  safeError,
+  hashPassword,
+  signSession,
+  setSessionCookie,
+} from '@/lib/security';
+import { ownerSchema, cleanText, cleanEmail, cleanNumber } from '@/lib/validation';
+
+function stripClientSecrets(value: any): any {
+  if (Array.isArray(value)) return value.map(stripClientSecrets);
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (key === 'ownerPass' || key === 'password') continue;
+      out[key] = stripClientSecrets(val);
+    }
+    return out;
+  }
+  return value;
+}
 
 export const ALL_CLIENT_MODULES = [
   'alerts',
@@ -38,12 +61,6 @@ function normalizeModules(input: unknown): string[] {
   return cleaned;
 }
 
-function signSession(payload: object, secret: string) {
-  const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', secret).update(data).digest('base64url');
-  return `${data}.${sig}`;
-}
-
 async function getOrCreateGlobalSystemState() {
   let sys = await SystemState.findOne({ key: 'global' });
   if (!sys) {
@@ -55,32 +72,41 @@ async function getOrCreateGlobalSystemState() {
   return sys;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const session = sessionFromRequest(req);
+    if (!session) return unauthorized();
+    if (session.role !== 'PlatformOwner' && session.role !== 'Owner') return forbidden();
+
     await connectDB();
     const sys = await getOrCreateGlobalSystemState();
     const workspacesCount = await CoachingData.countDocuments();
+    const safeSys = stripClientSecrets(sys.toObject ? sys.toObject() : sys);
 
     return NextResponse.json({
       ok: true,
-      sys,
-      systemState: sys,
+      sys: safeSys,
+      systemState: safeSys,
       workspacesCount,
       availableModules: [...ALL_CLIENT_MODULES],
     });
-  } catch (err: any) {
-    console.error('OWNER_GET_ERROR:', err);
-    return NextResponse.json(
-      { ok: false, message: err?.message || 'Failed to load owner data' },
-      { status: 500 }
-    );
+  } catch (err) {
+    return safeError('OWNER_GET_ERROR:', err);
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const session = sessionFromRequest(req);
+    if (!session) return unauthorized();
+    if (session.role !== 'PlatformOwner' && session.role !== 'Owner') return forbidden();
+
+    const parsed = ownerSchema.safeParse(await req.json());
+    if (!parsed.success) return badRequest('Invalid request.');
+    const { action } = parsed.data;
+    const payload = (parsed.data.payload || {}) as Record<string, unknown>;
+
     await connectDB();
-    const { action, payload } = await req.json();
     const sys = await getOrCreateGlobalSystemState();
 
     if (action === 'CREATE_CLIENT') {
@@ -96,24 +122,24 @@ export async function POST(req: NextRequest) {
         enabledModules,
       } = payload || {};
 
-      const cleanEmail = String(ownerEmail || '')
-        .trim()
-        .toLowerCase();
-      const cleanPass = String(ownerPass || '').trim() || 'client123';
-      const feeAmt = Number(monthlyFeeAmount || 15000);
-      const limitNum = Number(studentLimit || 300);
-      const clientStatus = String(status || 'Active');
+      const clientEmail = cleanEmail(ownerEmail);
+      const rawPass = cleanText(ownerPass, 200);
+      if (rawPass.length < 6) return badRequest('Password must be at least 6 characters.');
+      const ownerPassHash = await hashPassword(rawPass);
+      const feeAmt = cleanNumber(monthlyFeeAmount, 0, 100_000_000) || 15000;
+      const limitNum = cleanNumber(studentLimit, 1, 100000) || 300;
+      const clientStatus = cleanText(status, 30) || 'Active';
       const clientId = `client_${Date.now()}`;
       const modulesList = normalizeModules(enabledModules);
 
       sys.clients = Array.isArray(sys.clients) ? sys.clients : [];
       sys.clients.push({
         clientId,
-        instituteName: String(instituteName || '').trim(),
-        ownerEmail: cleanEmail,
-        ownerPass: cleanPass,
-        whatsapp: String(whatsapp || '').trim(),
-        planName: String(planName || 'Pro Coaching'),
+        instituteName: cleanText(instituteName, 150),
+        ownerEmail: clientEmail,
+        ownerPass: ownerPassHash,
+        whatsapp: cleanText(whatsapp, 40),
+        planName: cleanText(planName, 80) || 'Pro Coaching',
         studentLimit: limitNum,
         monthlyFee: `PKR ${feeAmt.toLocaleString()}`,
         monthlyFeeAmount: feeAmt,
@@ -125,14 +151,14 @@ export async function POST(req: NextRequest) {
       sys.markModified('clients');
       await sys.save();
 
-      if (cleanEmail) {
+      if (clientEmail) {
         await User.findOneAndUpdate(
-          { email: cleanEmail },
+          { email: clientEmail },
           {
             $set: {
-              name: String(instituteName || cleanEmail).trim(),
-              email: cleanEmail,
-              password: cleanPass,
+              name: cleanText(instituteName, 150) || clientEmail,
+              email: clientEmail,
+              password: ownerPassHash,
               role: 'ClientAdmin',
               workspaceId: clientId,
             },
@@ -173,15 +199,18 @@ export async function POST(req: NextRequest) {
       const idx = (sys.clients || []).findIndex((c: any) => c.clientId === clientId);
       if (idx !== -1) {
         const oldClient = sys.clients[idx];
-        const cleanEmail = String(ownerEmail ?? oldClient.ownerEmail ?? '')
-          .trim()
-          .toLowerCase();
-        const cleanPass = String(ownerPass ?? oldClient.ownerPass ?? '');
-        const feeAmt = Number(monthlyFeeAmount ?? oldClient.monthlyFeeAmount ?? 15000);
-        const limitNum = Number(studentLimit ?? oldClient.studentLimit ?? 300);
-        const updatedName = String(instituteName ?? oldClient.instituteName ?? '').trim();
-        const updatedPlan = String(planName ?? oldClient.planName ?? 'Pro Coaching');
-        const updatedStatus = String(status ?? oldClient.status ?? 'Active');
+        const clientEmail = cleanEmail(ownerEmail ?? oldClient.ownerEmail ?? '');
+        const providedPass = cleanText(ownerPass, 200);
+        const ownerPassHash = providedPass
+          ? /^\$2[aby]\$/.test(providedPass)
+            ? providedPass
+            : await hashPassword(providedPass)
+          : String(oldClient.ownerPass || '');
+        const feeAmt = cleanNumber(monthlyFeeAmount ?? oldClient.monthlyFeeAmount, 0, 100_000_000) || 15000;
+        const limitNum = cleanNumber(studentLimit ?? oldClient.studentLimit, 1, 100000) || 300;
+        const updatedName = cleanText(instituteName ?? oldClient.instituteName, 150);
+        const updatedPlan = cleanText(planName ?? oldClient.planName, 80) || 'Pro Coaching';
+        const updatedStatus = cleanText(status ?? oldClient.status, 30) || 'Active';
         const updatedModules =
           enabledModules !== undefined
             ? normalizeModules(enabledModules)
@@ -190,9 +219,9 @@ export async function POST(req: NextRequest) {
         sys.clients[idx] = {
           ...oldClient,
           instituteName: updatedName,
-          ownerEmail: cleanEmail,
-          ownerPass: cleanPass,
-          whatsapp: String(whatsapp ?? oldClient.whatsapp ?? '').trim(),
+          ownerEmail: clientEmail,
+          ownerPass: ownerPassHash,
+          whatsapp: cleanText(whatsapp ?? oldClient.whatsapp, 40),
           planName: updatedPlan,
           studentLimit: limitNum,
           monthlyFee: `PKR ${feeAmt.toLocaleString()}`,
@@ -208,8 +237,8 @@ export async function POST(req: NextRequest) {
           {
             $set: {
               name: updatedName,
-              email: cleanEmail,
-              ...(cleanPass ? { password: cleanPass } : {}),
+              email: clientEmail,
+              ...(ownerPassHash ? { password: ownerPassHash } : {}),
             },
           }
         ).catch(() => {});
@@ -280,33 +309,28 @@ export async function POST(req: NextRequest) {
         isTrial: targetClient.status === 'Trial',
       };
 
-      const secret = process.env.SESSION_SECRET || 'dev-secret-change-in-prod';
-      const token = signSession(previewUser, secret);
+      const token = signSession(previewUser as any);
       const workspacesCount = await CoachingData.countDocuments();
+      const safeSys = stripClientSecrets(sys.toObject ? sys.toObject() : sys);
 
       const res = NextResponse.json({
         ok: true,
-        sys,
-        systemState: sys,
+        sys: safeSys,
+        systemState: safeSys,
         workspacesCount,
-        previewUser,
-        previewData: workspace,
+        previewUser: stripClientSecrets(previewUser),
+        previewData: stripClientSecrets(workspace),
         announcements: sys.announcements || [],
       });
 
-      res.cookies.set('oc_session', token, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-        path: '/',
-        maxAge: 60 * 60 * 24 * 7,
-      });
+      setSessionCookie(res, token);
 
       return res;
     } else if (action === 'SET_CLIENT_STATUS') {
       const { clientId, status } = payload || {};
+      const nextStatus = cleanText(status, 30);
       sys.clients = (sys.clients || []).map((c: any) =>
-        c.clientId === clientId ? { ...c, status } : c
+        c.clientId === clientId ? { ...c, status: nextStatus } : c
       );
       sys.markModified('clients');
       await sys.save();
@@ -321,7 +345,7 @@ export async function POST(req: NextRequest) {
       await sys.save();
     } else if (action === 'EXTEND_CLIENT_TRIAL') {
       const { clientId, days } = payload || {};
-      const addDays = Number(days || 4);
+      const addDays = cleanNumber(days, 0, 365);
       sys.clients = (sys.clients || []).map((c: any) =>
         c.clientId === clientId
           ? { ...c, trialDaysLeft: Number(c.trialDaysLeft || 0) + addDays }
@@ -333,15 +357,15 @@ export async function POST(req: NextRequest) {
       sys.trialKilled = !sys.trialKilled;
       await sys.save();
     } else if (action === 'EXTEND_GLOBAL_TRIAL') {
-      sys.trialExtraDays = Number(sys.trialExtraDays || 0) + Number(payload?.days || 4);
+      sys.trialExtraDays = cleanNumber(sys.trialExtraDays, 0, 10000) + cleanNumber(payload?.days, 0, 365);
       await sys.save();
     } else if (action === 'RESET_TRIAL_IPS') {
       sys.trialIpRegistry = [];
       sys.markModified('trialIpRegistry');
       await sys.save();
     } else if (action === 'SEND_ANNOUNCEMENT') {
-      const title = String(payload?.title || 'Notice').trim();
-      const msg = String(payload?.message || '').trim();
+      const title = cleanText(payload?.title, 120) || 'Notice';
+      const msg = cleanText(payload?.message, 2000);
       if (msg) {
         sys.announcements = Array.isArray(sys.announcements) ? sys.announcements : [];
         sys.announcements.unshift({
@@ -356,17 +380,14 @@ export async function POST(req: NextRequest) {
     }
 
     const workspacesCount = await CoachingData.countDocuments();
+    const safeSys = stripClientSecrets(sys.toObject ? sys.toObject() : sys);
     return NextResponse.json({
       ok: true,
-      sys,
-      systemState: sys,
+      sys: safeSys,
+      systemState: safeSys,
       workspacesCount,
     });
-  } catch (err: any) {
-    console.error('OWNER_ROUTE_ERROR:', err);
-    return NextResponse.json(
-      { ok: false, message: err?.message || 'Owner action failed' },
-      { status: 500 }
-    );
+  } catch (err) {
+    return safeError('OWNER_ROUTE_ERROR:', err);
   }
 }

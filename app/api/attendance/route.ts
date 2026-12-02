@@ -9,6 +9,7 @@ import {
   badRequest,
   safeError,
   checkRateLimit,
+  canAdmin,
 } from '@/lib/security';
 import { attendanceSchema } from '@/lib/validation';
 
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'TOGGLE_IP_LOCK') {
-      if (session.role !== 'Teacher' && session.role !== 'ClientAdmin') return forbidden();
+      if (session.role !== 'Teacher' && !canAdmin(session.role)) return forbidden();
       const nextEnabled = !ws.ipAttendanceLock.enabled;
       ws.ipAttendanceLock.enabled = nextEnabled;
       if (nextEnabled) ws.ipAttendanceLock.allowedCoachingIp = ip;
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'TEACHER_MARK') {
-      if (session.role !== 'Teacher' && session.role !== 'ClientAdmin') return forbidden();
+      if (session.role !== 'Teacher' && !canAdmin(session.role)) return forbidden();
       if (
         ws.ipAttendanceLock.enabled &&
         ws.ipAttendanceLock.allowedCoachingIp &&

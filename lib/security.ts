@@ -8,6 +8,7 @@ export type Role =
   | 'Owner'
   | 'PlatformOwner'
   | 'ClientAdmin'
+  | 'PortalManager'
   | 'Teacher'
   | 'Student'
   | 'User';
@@ -120,6 +121,15 @@ export function clearSessionCookie(res: NextResponse) {
     path: '/',
     maxAge: 0,
   });
+}
+
+export function isOwnerRole(role?: string): boolean {
+  return role === 'PlatformOwner' || role === 'Owner';
+}
+
+/** Full tenant-admin capability, excluding platform-owner-only endpoints. */
+export function canAdmin(role?: string): boolean {
+  return isOwnerRole(role) || role === 'ClientAdmin' || role === 'PortalManager';
 }
 
 export function unauthorized() {

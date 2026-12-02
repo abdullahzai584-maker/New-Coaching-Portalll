@@ -10,6 +10,8 @@ import {
   badRequest,
   safeError,
   hashPassword,
+  canManagePlatform,
+  isPlatformOwner,
   signSession,
   setSessionCookie,
 } from '@/lib/security';
@@ -76,7 +78,7 @@ export async function GET(req: NextRequest) {
   try {
     const session = sessionFromRequest(req);
     if (!session) return unauthorized();
-    if (session.role !== 'PlatformOwner' && session.role !== 'Owner') return forbidden();
+    if (!canManagePlatform(session.role)) return forbidden();
 
     await connectDB();
     const sys = await getOrCreateGlobalSystemState();
@@ -99,7 +101,7 @@ export async function POST(req: NextRequest) {
   try {
     const session = sessionFromRequest(req);
     if (!session) return unauthorized();
-    if (session.role !== 'PlatformOwner' && session.role !== 'Owner') return forbidden();
+    if (!canManagePlatform(session.role)) return forbidden();
 
     const parsed = ownerSchema.safeParse(await req.json());
     if (!parsed.success) return badRequest('Invalid request.');
@@ -108,6 +110,12 @@ export async function POST(req: NextRequest) {
 
     await connectDB();
     const sys = await getOrCreateGlobalSystemState();
+
+    // Owner-only actions are NOT available to PortalManager.
+    const OWNER_ONLY_ACTIONS = new Set(['DELETE_CLIENT', 'TOGGLE_TRIAL_KILL', 'RESET_TRIAL_IPS']);
+    if (OWNER_ONLY_ACTIONS.has(action) && !isPlatformOwner(session.role)) {
+      return forbidden('This action is restricted to the platform owner.');
+    }
 
     if (action === 'CREATE_CLIENT') {
       const {

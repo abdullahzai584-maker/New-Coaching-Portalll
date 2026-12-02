@@ -204,7 +204,8 @@ export default function CoachingApp() {
     setter(list.includes(modKey) ? list.filter((k) => k !== modKey) : [...list, modKey]);
   };
 
-  const checkOwnerRole = (role?: string) => role === 'Owner' || role === 'PlatformOwner';
+  const checkOwnerRole = (role?: string) =>
+    role === 'Owner' || role === 'PlatformOwner' || role === 'PortalManager';
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -889,6 +890,7 @@ export default function CoachingApp() {
   }
 
   const isOwner = checkOwnerRole(user.role);
+  const isPlatformOwner = user.role === 'Owner' || user.role === 'PlatformOwner';
   const isTeacher = user.role === 'Teacher';
   const isStudent = user.role === 'Student';
   const isAdminPortal = !isOwner && !isTeacher && !isStudent;
@@ -1599,15 +1601,17 @@ export default function CoachingApp() {
                               </span>
                             )}
 
-                            <button
-                              type="button"
-                              onClick={() =>
-                                sendOwnerAction('DELETE_CLIENT', { clientId: c.clientId })
-                              }
-                              className="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 inline-flex items-center gap-1 whitespace-nowrap"
-                            >
-                              <Trash2 className="w-3 h-3" /> Delete
-                            </button>
+                            {isPlatformOwner && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  sendOwnerAction('DELETE_CLIENT', { clientId: c.clientId })
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                <Trash2 className="w-3 h-3" /> Delete
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1628,13 +1632,15 @@ export default function CoachingApp() {
                 <div className="text-lg font-bold">
                   {ownerSys?.trialKilled ? 'Trial Disabled (Killed)' : 'Trial Active'}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => sendOwnerAction('TOGGLE_TRIAL_KILL')}
-                  className="px-3.5 py-2 rounded-xl bg-red-600/80 hover:bg-red-600 text-xs font-semibold whitespace-nowrap"
-                >
-                  {ownerSys?.trialKilled ? 'Re-enable Free Trial' : 'Kill Free Trial'}
-                </button>
+                {isPlatformOwner && (
+                  <button
+                    type="button"
+                    onClick={() => sendOwnerAction('TOGGLE_TRIAL_KILL')}
+                    className="px-3.5 py-2 rounded-xl bg-red-600/80 hover:bg-red-600 text-xs font-semibold whitespace-nowrap"
+                  >
+                    {ownerSys?.trialKilled ? 'Re-enable Free Trial' : 'Kill Free Trial'}
+                  </button>
+                )}
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 backdrop-blur-md space-y-3">
@@ -1662,13 +1668,15 @@ export default function CoachingApp() {
                 <div className="text-lg font-bold">
                   {(ownerSys?.trialIpRegistry || []).length} Tracked IPs
                 </div>
-                <button
-                  type="button"
-                  onClick={() => sendOwnerAction('RESET_TRIAL_IPS')}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold whitespace-nowrap"
-                >
-                  Reset Trial IPs
-                </button>
+                {isPlatformOwner && (
+                  <button
+                    type="button"
+                    onClick={() => sendOwnerAction('RESET_TRIAL_IPS')}
+                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold whitespace-nowrap"
+                  >
+                    Reset Trial IPs
+                  </button>
+                )}
               </div>
             </div>
           </div>

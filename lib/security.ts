@@ -132,6 +132,15 @@ export function canAdmin(role?: string): boolean {
   return isOwnerRole(role) || role === 'ClientAdmin' || role === 'PortalManager';
 }
 
+/** Platform-level portal management (owner modules), minus owner-only actions. */
+export function canManagePlatform(role?: string): boolean {
+  return isOwnerRole(role) || role === 'PortalManager';
+}
+
+export function isPlatformOwner(role?: string): boolean {
+  return isOwnerRole(role);
+}
+
 export function unauthorized() {
   return NextResponse.json(
     { ok: false, message: 'Authentication required.' },

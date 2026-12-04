@@ -26,6 +26,13 @@ function isTemporaryOverload(status: number, errMsg: string) {
   );
 }
 
+
+function offlineAssistant(prompt: string, contextSummary: string): string {
+  const base = contextSummary && !contextSummary.startsWith("Workspace data:")
+    ? `Your workspace snapshot: ${contextSummary}\n\n`
+    : "";
+  return `${base}(Live AI is not configured right now. Add GEMINI_API_KEY in environment variables for full AI.)\n\nFor "${prompt.trim().slice(0, 200)}", a quick tip: review pending fees, mark attendance daily, track weak students, and keep syllabus updated.`;
+}
 async function callGeminiModel(model: string, apiKey: string, promptText: string) {
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -34,7 +41,7 @@ async function callGeminiModel(model: string, apiKey: string, promptText: string
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(8000),
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: promptText }] }],
       }),
@@ -71,14 +78,10 @@ export async function POST(req: NextRequest) {
 
     const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
     if (!apiKey) {
-      return NextResponse.json({
-        ok: true,
-        reply:
-          'AI Assistant is not configured yet. Add GEMINI_API_KEY in environment variables to enable live AI replies.',
-      });
+      return NextResponse.json({ ok: true, reply: offlineAssistant(cleanPrompt, 'Workspace data available in portal.') });
     }
 
-    const primaryModel = String(process.env.GEMINI_MODEL || 'gemini-3.8-flash')
+    const primaryModel = String(process.env.GEMINI_MODEL || 'gemini-2.5-flash')
       .trim()
       .replace(/^models\//, '');
     const extraModels = String(process.env.GEMINI_FALLBACK_MODELS || '')
@@ -113,7 +116,7 @@ export async function POST(req: NextRequest) {
 
           contextSummary = [
             `Institute: ${(ws as any).instituteName || 'Coaching Institute'}`,
-            `Plan: ${(ws as any).planName || '4-Day Trial'} (Limit: ${(ws as any).studentLimit || 150})`,
+            `Plan: ${(ws as any).planName || '2-Day Trial'} (Limit: ${(ws as any).studentLimit || 150})`,
             `Total Students: ${students.length}, Weak/Absent Alerts: ${weakCount}`,
             `Total Batches: ${batches.length}, Total Teachers: ${teachers.length}`,
             `Pending Fees: PKR ${pendingFees.toLocaleString()}`,
@@ -150,7 +153,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ ok: true, reply: `AI Error: ${lastError}` });
+    return NextResponse.json({ ok: true, reply: offlineAssistant(cleanPrompt, contextSummary) });
   } catch (err) {
     return safeError('AI_ROUTE_ERROR:', err);
   }

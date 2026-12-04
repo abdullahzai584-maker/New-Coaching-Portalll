@@ -5,7 +5,7 @@ const CoachingDataSchema = new Schema(
     workspaceId: { type: String, required: true, unique: true, index: true },
     tenantId: { type: String, index: true },
     instituteName: { type: String, default: 'Coaching Academy' },
-    planName: { type: String, default: '4-Day Trial' },
+    planName: { type: String, default: '2-Day Trial' },
     studentLimit: { type: Number, default: 150 },
     isTrial: { type: Boolean, default: true },
     trialExtraDays: { type: Number, default: 0 },

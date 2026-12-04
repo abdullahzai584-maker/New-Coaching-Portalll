@@ -134,6 +134,18 @@ export async function POST(req: NextRequest) {
     // Every account email is name@our-service.pk
     const emailInput = normalizeEmailDomain(rawEmail);
 
+    // CAPTCHA / bot check on public login + trial forms.
+    const { verifyCaptcha } = await import('@/lib/captcha');
+    const captchaOk = await verifyCaptcha({
+      honeypot: (parsed.data as any)?.hp,
+      formStartedAt: (parsed.data as any)?.ts,
+      token: (parsed.data as any)?.captchaToken,
+      ip,
+    });
+    if (!captchaOk) {
+      return NextResponse.json({ ok: false, message: 'Verification failed. Please try again.' }, { status: 400 });
+    }
+
     const isTrialAttempt =
       Boolean(trialUsername) ||
       emailInput === 'trail@ourcoaching.pk' ||
@@ -179,7 +191,7 @@ export async function POST(req: NextRequest) {
           workspaceId,
           tenantId: workspaceId,
           instituteName: cleanText(displayName, 120),
-          planName: '4-Day Trial',
+          planName: '2-Day Trial',
           studentLimit: 150,
           isTrial: true,
           trialExtraDays: sys.trialExtraDays || 0,

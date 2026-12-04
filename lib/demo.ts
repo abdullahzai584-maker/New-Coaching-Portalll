@@ -1,5 +1,5 @@
 /**
- * Demo data shown ONLY to 4-day trial (demo) accounts so the portal isn't empty.
+ * Demo data shown ONLY to 2-Day Trial (demo) accounts so the portal isn't empty.
  * Normal / permanent logins are never seeded; if a user adds nothing, they see nothing.
  */
 

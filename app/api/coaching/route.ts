@@ -191,7 +191,7 @@ export async function GET(req: NextRequest) {
         workspaceId: wsId,
         tenantId: wsId,
         instituteName: matchedClient?.instituteName || session.name || 'Coaching Academy',
-        planName: matchedClient?.planName || (session.isTrial ? '4-Day Trial' : 'Pro Coaching'),
+        planName: matchedClient?.planName || (session.isTrial ? '2-Day Trial' : 'Pro Coaching'),
         studentLimit: Number(matchedClient?.studentLimit || (session.isTrial ? 150 : 300)),
         isTrial: Boolean(session.isTrial),
         enabledModules: defaultMods,
@@ -255,7 +255,7 @@ export async function POST(req: NextRequest) {
         workspaceId,
         tenantId: workspaceId,
         instituteName: matchedClient?.instituteName || session?.name || 'Coaching Academy',
-        planName: matchedClient?.planName || '4-Day Trial',
+        planName: matchedClient?.planName || '2-Day Trial',
         studentLimit: Number(matchedClient?.studentLimit || 150),
         enabledModules: defaultMods,
       });
@@ -520,11 +520,50 @@ export async function POST(req: NextRequest) {
       );
       doc.markModified('leaves');
     } else if (action === 'REQUEST_UPGRADE') {
+      const prevPlan = doc.planName;
       const nextPlan = cleanText(payload.planName || doc.planName, 80) || 'Pro Coaching';
       const nextIsTrial = /trial/i.test(nextPlan);
       doc.planName = nextPlan;
       doc.studentLimit = cleanNumber(payload.studentLimit || doc.studentLimit, 1, 100000) || 300;
       doc.isTrial = nextIsTrial;
+
+      await doc.save();
+
+      // Notify platform owner on WhatsApp + audit (billing/admin action).
+      try {
+        const { buildPlanWhatsAppMessage, whatsAppClickUrl, sendWhatsAppAuto, OWNER_WHATSAPP_NUMBER } =
+          await import('@/lib/whatsapp');
+        const message = buildPlanWhatsAppMessage({
+          instituteName: doc.instituteName,
+          contactEmail: session.email,
+          planName: nextPlan,
+          studentLimit: doc.studentLimit,
+          currentPlan: prevPlan,
+          workspaceId,
+        });
+        const whatsappUrl = whatsAppClickUrl(message, OWNER_WHATSAPP_NUMBER);
+        const auto = await sendWhatsAppAuto(message, OWNER_WHATSAPP_NUMBER);
+        const { recordAudit } = await import('@/lib/audit');
+        await recordAudit({
+          institutionId: workspaceId,
+          userId: session.id,
+          actor: session.name,
+          role: session.role,
+          action: 'REQUEST_UPGRADE',
+          resourceType: 'plan',
+          resourceId: nextPlan,
+          success: true,
+          metadata: { planName: nextPlan, studentLimit: doc.studentLimit, whatsappSent: auto.sent, provider: auto.provider },
+        });
+
+        return NextResponse.json({
+          ok: true,
+          data: stripSecrets(sanitizeWorkspaceForRole(doc, session, sys)),
+          whatsapp: { sent: auto.sent, provider: auto.provider, url: whatsappUrl, message },
+        });
+      } catch {
+        // notification must never break the action
+      }
     }
 
     await doc.save();

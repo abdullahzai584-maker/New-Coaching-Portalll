@@ -1,34 +1,274 @@
 @import "tailwindcss";
 
+/* ------------------------------------------------------------------ */
+/* Professional SaaS design tokens (dark educational ERP)              */
+/* ------------------------------------------------------------------ */
 :root {
-  --primary: #4f46e5;
-  --secondary: #8b5cf6;
+  /* Brand */
+  --primary: #6366f1;        /* indigo */
+  --primary-strong: #4f46e5;
+  --primary-soft: #818cf8;
+  --secondary: #8b5cf6;      /* violet */
+
+  /* Surfaces */
+  --bg: #070b19;
+  --bg-elevated: #0c1122;
+  --surface: rgba(15, 23, 48, 0.78);
+  --surface-2: rgba(17, 24, 39, 0.72);
+  --border: rgba(148, 163, 184, 0.18);
+  --border-strong: rgba(148, 163, 184, 0.32);
+
+  /* Text */
+  --text: #f8fafc;
+  --text-muted: #a9b4c9;
+  --text-faint: #6b7689;
+
+  /* Semantic */
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --info: #60a5fa;
+
+  /* Shape + motion */
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 24px 60px -12px rgba(0, 0, 0, 0.65);
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --dur: 180ms;
+
+  /* Keep existing names working */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
 }
-[data-theme='emerald'] { --primary: #059669; --secondary: #0d9488; }
-[data-theme='rose'] { --primary: #e11d48; --secondary: #f97316; }
-[data-theme='amber'] { --primary: #d97706; --secondary: #ea580c; }
-[data-theme='pink'] { --primary: #ec4899; --secondary: #d946ef; }
+
+[data-theme='emerald'] { --primary: #10b981; --primary-strong: #059669; --primary-soft: #34d399; --secondary: #0d9488; }
+[data-theme='rose']    { --primary: #f43f5e; --primary-strong: #e11d48; --primary-soft: #fb7185; --secondary: #f97316; }
+[data-theme='amber']   { --primary: #f59e0b; --primary-strong: #d97706; --primary-soft: #fbbf24; --secondary: #ea580c; }
+[data-theme='pink']    { --primary: #ec4899; --primary-strong: #db2777; --primary-soft: #f472b6; --secondary: #d946ef; }
+[data-theme='slate']   { --primary: #475569; --primary-strong: #334155; --primary-soft: #94a3b8; --secondary: #64748b; }
 
 * {
   box-sizing: border-box;
 }
 
-body {
-  background-color: #070b19;
-  color: #f8fafc;
-  font-family: system-ui, -apple-system, sans-serif;
-  overflow-x: hidden;
-  margin: 0;
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
 }
 
+body {
+  margin: 0;
+  min-height: 100%;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-geist-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--primary) 35%, transparent);
+  color: #fff;
+}
+
+/* Professional scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.3);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover { background-color: rgba(148, 163, 184, 0.5); }
+
+/* Accessible focus ring */
+:where(a, button, [role="button"], input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary-soft);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Smooth default transitions */
+a, button, input, select, textarea,
+[role="button"], .glass-card, .card {
+  transition:
+    color var(--dur) var(--ease),
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    transform var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+
+/* ------------------------------------------------------------------ */
+/* Utilities                                                           */
+/* ------------------------------------------------------------------ */
 .bg-theme-gradient {
   background: linear-gradient(135deg, var(--primary), var(--secondary));
 }
 
 .glass-card {
-  background: rgba(15, 23, 48, 0.78);
+  background: var(--surface);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Subtle grid/scatter overlay for professional depth */
+.app-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(1200px 800px at 80% -10%, color-mix(in srgb, var(--primary) 10%, transparent), transparent 60%),
+    radial-gradient(1000px 700px at -10% 110%, color-mix(in srgb, var(--secondary) 8%, transparent), transparent 60%),
+    linear-gradient(to bottom, rgba(7, 11, 25, 0.55), rgba(7, 11, 25, 0.82));
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion (smooth, subtle, reduced-motion aware)                       */
+/* ------------------------------------------------------------------ */
+@keyframes oc-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes oc-slide-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes oc-slide-down { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes oc-pop { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+@keyframes oc-shimmer { 100% { transform: translateX(100%); } }
+
+.oc-fade-in { animation: oc-fade-in var(--dur) var(--ease) both; }
+.oc-slide-up { animation: oc-slide-up 220ms var(--ease) both; }
+.oc-slide-down { animation: oc-slide-down 220ms var(--ease) both; }
+.oc-pop { animation: oc-pop 160ms var(--ease) both; }
+
+/* Skeleton shimmer for loading states */
+.oc-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.12);
+  border-radius: var(--radius-sm);
+}
+.oc-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+  animation: oc-shimmer 1.4s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Prevent accidental text selection on controls */
+button, [role="button"], nav, .no-select { user-select: none; }
+
+
+/* ------------------------------------------------------------------ */
+/* SKEUOMORPHISM THEME                                                 */
+/* ------------------------------------------------------------------ */
+[data-theme='skeuomorphism'] {
+  --bg: #1b1d23;
+  --bg-elevated: #23252d;
+  --surface: #2a2d36;
+  --surface-2: #262830;
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(0, 0, 0, 0.5);
+  --text: #f3f4f6;
+  --text-muted: #b3b9c4;
+  --shadow-sm: inset 0 1px 0 rgba(255,255,255,0.06), 0 1px 2px rgba(0,0,0,0.4);
+  --shadow: inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.4), 0 8px 18px rgba(0,0,0,0.45);
+  --shadow-lg: inset 0 1px 0 rgba(255,255,255,0.1), inset 0 -1px 0 rgba(0,0,0,0.5), 0 18px 40px rgba(0,0,0,0.55);
+  --radius: 16px;
+}
+
+[data-theme='skeuomorphism'] body {
+  background:
+    radial-gradient(1200px 800px at 20% -10%, #262933, transparent 60%),
+    radial-gradient(1000px 700px at 110% 110%, #20232c, transparent 60%),
+    linear-gradient(160deg, #1e2027, #17191f);
+}
+
+/* Tactile raised panels */
+[data-theme='skeuomorphism'] .glass-card,
+[data-theme='skeuomorphism'] .card {
+  background: linear-gradient(160deg, rgba(255,255,255,0.05), rgba(0,0,0,0.18)), var(--surface);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Embossed, glossy, pressable buttons */
+[data-theme='skeuomorphism'] button,
+[data-theme='skeuomorphism'] [role="button"] {
+  border-radius: 12px;
+  text-shadow: 0 1px 0 rgba(0,0,0,0.5);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), inset 0 -1px 0 rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.4);
+  transition: transform 120ms var(--ease), box-shadow 120ms var(--ease), filter 120ms var(--ease);
+}
+[data-theme='skeuomorphism'] button:hover { filter: brightness(1.06); }
+[data-theme='skeuomorphism'] button:active,
+[data-theme='skeuomorphism'] [role="button"]:active {
+  transform: translateY(1px) scale(0.99);
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.5), inset 0 -1px 0 rgba(255,255,255,0.05);
+}
+
+/* Inset (debossed) inputs */
+[data-theme='skeuomorphism'] input,
+[data-theme='skeuomorphism'] select,
+[data-theme='skeuomorphism'] textarea {
+  background: #1a1c22;
+  border: 1px solid rgba(0,0,0,0.5);
+  border-radius: 12px;
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.5), inset 0 -1px 0 rgba(255,255,255,0.05);
+}
+[data-theme='skeuomorphism'] input:focus,
+[data-theme='skeuomorphism'] select:focus,
+[data-theme='skeuomorphism'] textarea:focus {
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.5), 0 0 0 3px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+/* Raised primary accents with gloss */
+[data-theme='skeuomorphism'] .bg-theme-gradient {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 92%, white), color-mix(in srgb, var(--primary) 92%, black));
+}
+
+/* Apply tactile depth to the app''s hardcoded dark panels too */
+[data-theme='skeuomorphism'] [class*="bg-slate-95"],
+[data-theme='skeuomorphism'] [class*="bg-slate-900"],
+[data-theme='skeuomorphism'] [class*="bg-slate-800"] {
+  background-image: linear-gradient(160deg, rgba(255,255,255,0.045), rgba(0,0,0,0.16));
+  border-radius: 16px;
+}
+[data-theme='skeuomorphism'] [class*="bg-slate-95"][class*="border"],
+[data-theme='skeuomorphism'] [class*="bg-slate-900"][class*="border"] {
+  border-color: rgba(255,255,255,0.06) !important;
+  box-shadow: var(--shadow);
 }

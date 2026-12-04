@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -253,6 +253,10 @@ export default function CoachingApp() {
     })();
   }, []);
 
+  const hpRef = useRef<HTMLInputElement>(null);
+  const tsRef = useRef<number | null>(null);
+  useEffect(() => { tsRef.current = Date.now(); }, []);
+
   const handleLogin = async (e: React.FormEvent, modeOverride?: 'trial') => {
     e.preventDefault();
     setAuthLoading(true);
@@ -260,8 +264,13 @@ export default function CoachingApp() {
     try {
       const bodyPayload =
         modeOverride === 'trial' || loginTab === 'trial'
-          ? { username: trialName.trim() || 'Trial Coaching', email: 'trial@our-service.pk' }
-          : { email: email.trim(), password };
+          ? {
+              username: trialName.trim() || 'Trial Coaching',
+              email: 'trial@our-service.pk',
+              hp: hpRef.current?.value || '',
+              ts: tsRef.current || 0,
+            }
+          : { email: email.trim(), password, hp: hpRef.current?.value || '', ts: tsRef.current };
 
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -429,7 +438,7 @@ export default function CoachingApp() {
       if (json.ok && json.data) {
         setData(json.data);
         notify('Saved!');
-        return;
+        return json;
       }
       if (!json.ok && json.message) {
         notify(json.message);
@@ -608,7 +617,7 @@ export default function CoachingApp() {
           monthlyFeeAmount: feeAmt,
           status: payload.status || 'Active',
           billingStatus: payload.billingStatus || 'Paid',
-          trialDaysLeft: (payload.status || 'Active') === 'Trial' ? 4 : 0,
+          trialDaysLeft: (payload.status || 'Active') === 'Trial' ? 2 : 0,
           enabledModules: Array.isArray(payload.enabledModules)
             ? payload.enabledModules
             : [...ALL_MODULE_KEYS],
@@ -801,7 +810,7 @@ export default function CoachingApp() {
                 loginTab === 'trial' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
-              4-Day Trial
+              2-Day Trial
             </button>
             <button
               type="button"
@@ -824,6 +833,8 @@ export default function CoachingApp() {
           </div>
 
           <form onSubmit={(e) => handleLogin(e)} className="space-y-3.5">
+            {/* honeypot bot check: must remain empty */}
+            <input ref={hpRef} type="text" name="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: "1px", height: "1px", opacity: 0 }} />
             {loginTab === 'trial' ? (
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Coaching / Academy Name</label>
@@ -874,7 +885,7 @@ export default function CoachingApp() {
               {authLoading
                 ? 'Signing in...'
                 : loginTab === 'trial'
-                ? 'Start 4-Day Free Trial'
+                ? 'Start 2-Day Free Trial'
                 : 'Sign In'}
             </button>
           </form>
@@ -910,11 +921,11 @@ export default function CoachingApp() {
   const leaves = data?.leaves || [];
   const clients = ownerSys?.clients || [];
 
-  const planLabel = data?.planName || (user.isTrial ? '4-Day Trial' : 'Pro Coaching');
+  const planLabel = data?.planName || (user.isTrial ? '2-Day Trial' : 'Pro Coaching');
   const isTrialPlan =
     Boolean(user.isTrial) || Boolean(data?.isTrial) || /trial/i.test(String(planLabel));
   const totalTrialDays =
-    Number(data?.trialDaysLeft ?? 4) + Number(data?.trialExtraDays ?? 0);
+    Number(data?.trialDaysLeft ?? 2) + Number(data?.trialExtraDays ?? 0);
 
   const navItems = isOwner
     ? [
@@ -3273,12 +3284,19 @@ export default function CoachingApp() {
                 />
                 <button
                   type="button"
-                  onClick={() =>
-                    sendCoachingAction('REQUEST_UPGRADE', {
+                  onClick={async () => {
+                    const res = await sendCoachingAction('REQUEST_UPGRADE', {
                       planName: selectedPlan,
                       studentLimit: selectedLimit,
-                    })
-                  }
+                    });
+                    const wa = res?.whatsapp;
+                    if (wa?.url && !wa?.sent) {
+                      notify('Plan apply request ready — opening WhatsApp to 03213091550');
+                      window.open(wa.url, '_blank', 'noopener,noreferrer');
+                    } else if (wa?.sent) {
+                      notify('Plan apply request sent to WhatsApp 03213091550');
+                    }
+                  }}
                   className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold whitespace-nowrap shrink-0"
                 >
                   Apply Plan

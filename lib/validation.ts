@@ -4,7 +4,7 @@ export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().max(254).optional(),
   password: z.string().max(200).optional(),
   username: z.string().trim().max(120).optional(),
-});
+}).passthrough();
 
 export const coachingSchema = z.object({
   action: z.string().min(1).max(60),

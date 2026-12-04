@@ -153,7 +153,7 @@ export async function POST(req: NextRequest) {
         monthlyFeeAmount: feeAmt,
         status: clientStatus,
         billingStatus: clientStatus === 'Trial' ? 'Trial' : 'Paid',
-        trialDaysLeft: clientStatus === 'Trial' ? 4 : 0,
+        trialDaysLeft: clientStatus === 'Trial' ? 2 : 0,
         enabledModules: modulesList,
       });
       sys.markModified('clients');
@@ -388,6 +388,25 @@ export async function POST(req: NextRequest) {
     }
 
     const workspacesCount = await CoachingData.countDocuments();
+
+    // Audit admin + billing actions (who changed what and when); never logs secrets.
+    try {
+      const { recordAudit } = await import('@/lib/audit');
+      await recordAudit({
+        institutionId: String((payload as any)?.clientId || ''),
+        userId: session.id,
+        actor: session.name || session.email || '',
+        role: session.role,
+        action: `OWNER_${action}`,
+        resourceType: 'platform',
+        resourceId: String((payload as any)?.clientId || ''),
+        success: true,
+        metadata: stripClientSecrets(payload),
+      });
+    } catch {
+      // audit must never break the request
+    }
+
     const safeSys = stripClientSecrets(sys.toObject ? sys.toObject() : sys);
     return NextResponse.json({
       ok: true,

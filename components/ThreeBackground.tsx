@@ -10,8 +10,12 @@ export default function ThreeBackground() {
     const container = mountRef.current;
     if (!container) return;
 
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x060813);
+    scene.background = new THREE.Color(0x070b19);
 
     const camera = new THREE.PerspectiveCamera(
       70,
@@ -19,7 +23,7 @@ export default function ThreeBackground() {
       0.1,
       1000
     );
-    camera.position.z = 12;
+    camera.position.z = 14;
 
     const renderer = new THREE.WebGLRenderer({ alpha: false, antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -27,50 +31,48 @@ export default function ThreeBackground() {
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // 3D Particle Galaxy
-    const particlesCount = 550;
+    // Subtle particle field (calm, professional)
+    const particlesCount = prefersReducedMotion ? 120 : 320;
     const positions = new Float32Array(particlesCount * 3);
     for (let i = 0; i < particlesCount * 3; i++) {
-      positions[i] = (Math.random() - 0.5) * 34;
+      positions[i] = (Math.random() - 0.5) * 40;
     }
     const particleGeo = new THREE.BufferGeometry();
     particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const particleMat = new THREE.PointsMaterial({
       color: 0x818cf8,
-      size: 0.14,
+      size: 0.1,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.45,
+      depthWrite: false,
     });
     const particles = new THREE.Points(particleGeo, particleMat);
     scene.add(particles);
 
-    // Floating Wireframe Polyhedrons
+    // Few soft wireframe accents
     const shapes: THREE.Mesh[] = [];
     const geos = [
-      new THREE.IcosahedronGeometry(1.15, 0),
-      new THREE.OctahedronGeometry(0.95, 0),
-      new THREE.TorusGeometry(0.85, 0.25, 12, 24),
+      new THREE.IcosahedronGeometry(1.0, 0),
+      new THREE.OctahedronGeometry(0.85, 0),
+      new THREE.TorusGeometry(0.75, 0.2, 10, 20),
     ];
-    for (let i = 0; i < 10; i++) {
-      const mat = new THREE.MeshStandardMaterial({
-        color: i % 2 === 0 ? 0x6366f1 : 0xc084fc,
+    const shapeCount = prefersReducedMotion ? 3 : 5;
+    for (let i = 0; i < shapeCount; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0x6366f1 : 0xa78bfa,
         wireframe: true,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.22,
       });
       const mesh = new THREE.Mesh(geos[i % geos.length], mat);
       mesh.position.set(
-        (Math.random() - 0.5) * 20,
-        (Math.random() - 0.5) * 12,
-        (Math.random() - 0.5) * 6
+        (Math.random() - 0.5) * 22,
+        (Math.random() - 0.5) * 13,
+        (Math.random() - 0.5) * 8
       );
       scene.add(mesh);
       shapes.push(mesh);
     }
-
-    const light = new THREE.PointLight(0xffffff, 2.5);
-    light.position.set(5, 5, 10);
-    scene.add(light, new THREE.AmbientLight(0xffffff, 1));
 
     let mouseX = 0;
     let mouseY = 0;
@@ -78,7 +80,6 @@ export default function ThreeBackground() {
       mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
       mouseY = -(e.clientY / window.innerHeight - 0.5) * 2;
     };
-    window.addEventListener('mousemove', handleMouseMove);
 
     const handleResize = () => {
       camera.aspect = window.innerWidth / window.innerHeight;
@@ -87,24 +88,31 @@ export default function ThreeBackground() {
     };
     window.addEventListener('resize', handleResize);
 
-    let animId: number;
-    const animate = () => {
-      animId = requestAnimationFrame(animate);
-      particles.rotation.y += 0.0015;
-      particles.rotation.x += (mouseY * 0.2 - particles.rotation.x) * 0.03;
-      particles.rotation.y += (mouseX * 0.2 - particles.rotation.y) * 0.03;
+    let animId = 0;
+    const renderOnce = () => renderer.render(scene, camera);
 
-      camera.position.x += (mouseX * 1.4 - camera.position.x) * 0.04;
-      camera.position.y += (mouseY * 1.1 - camera.position.y) * 0.04;
-      camera.lookAt(scene.position);
+    if (prefersReducedMotion) {
+      renderOnce();
+    } else {
+      window.addEventListener('mousemove', handleMouseMove);
+      const animate = () => {
+        animId = requestAnimationFrame(animate);
+        particles.rotation.y += 0.0006;
+        particles.rotation.x += (mouseY * 0.12 - particles.rotation.x) * 0.02;
+        particles.rotation.y += (mouseX * 0.12 - particles.rotation.y) * 0.02;
 
-      shapes.forEach((s, idx) => {
-        s.rotation.x += 0.007;
-        s.rotation.y += idx % 2 === 0 ? 0.009 : -0.009;
-      });
-      renderer.render(scene, camera);
-    };
-    animate();
+        camera.position.x += (mouseX * 0.9 - camera.position.x) * 0.03;
+        camera.position.y += (mouseY * 0.7 - camera.position.y) * 0.03;
+        camera.lookAt(scene.position);
+
+        shapes.forEach((s, idx) => {
+          s.rotation.x += 0.0035;
+          s.rotation.y += idx % 2 === 0 ? 0.0045 : -0.0045;
+        });
+        renderer.render(scene, camera);
+      };
+      animate();
+    }
 
     return () => {
       cancelAnimationFrame(animId);
@@ -114,8 +122,19 @@ export default function ThreeBackground() {
         container.removeChild(renderer.domElement);
       }
       renderer.dispose();
+      particleGeo.dispose();
+      particleMat.dispose();
+      shapes.forEach((s) => {
+        s.geometry.dispose();
+        (s.material as THREE.Material).dispose();
+      });
     };
   }, []);
 
-  return <div ref={mountRef} className="fixed inset-0 z-0 pointer-events-none" />;
+  return (
+    <>
+      <div ref={mountRef} className="fixed inset-0 z-0 pointer-events-none" />
+      <div className="app-scrim" aria-hidden="true" />
+    </>
+  );
 }

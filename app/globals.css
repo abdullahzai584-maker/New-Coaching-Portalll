@@ -266,3 +266,83 @@ a, button, input, select, textarea,
     0 24px 60px -12px rgba(30, 27, 75, 0.18),
     0 0 0 1px rgba(255, 255, 255, 0.55) inset;
 }
+
+/* ------------------------------------------------------------------ */
+/* LIGHT / DARK MODE + smooth animations                               */
+/* ------------------------------------------------------------------ */
+
+/* Circular-reveal theme switch (View Transitions API) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { z-index: 0; }
+::view-transition-new(root) { z-index: 1; }
+
+/* Smooth glass interactions */
+[data-theme='purple'] div.backdrop-blur-xl {
+  transition: transform .28s var(--ease), box-shadow .28s var(--ease),
+    background-color .45s var(--ease), border-color .45s var(--ease);
+}
+[data-theme='purple'] div.backdrop-blur-xl:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 22px 48px -18px rgba(30, 27, 75, 0.32);
+}
+@keyframes glassIn { from { opacity: 0; } to { opacity: 1; } }
+[data-theme='purple'] .portal-shell main .backdrop-blur-xl { animation: glassIn .5s var(--ease) both; }
+[data-theme='purple'] .portal-shell .grid > .backdrop-blur-xl:nth-child(1) { animation-delay: .04s; }
+[data-theme='purple'] .portal-shell .grid > .backdrop-blur-xl:nth-child(2) { animation-delay: .10s; }
+[data-theme='purple'] .portal-shell .grid > .backdrop-blur-xl:nth-child(3) { animation-delay: .16s; }
+[data-theme='purple'] .portal-shell .grid > .backdrop-blur-xl:nth-child(4) { animation-delay: .22s; }
+
+.theme-toggle { overflow: hidden; }
+.theme-toggle:hover { transform: translateY(-1px); }
+
+/* DARK MODE — scoped to the portal shell (lamp login keeps its own look) */
+[data-mode='dark'] body { background: #0a0616; }
+[data-mode='dark'] .app-scrim {
+  background:
+    radial-gradient(680px 560px at 12% 16%, rgba(124, 58, 237, 0.38), transparent 62%),
+    radial-gradient(720px 620px at 88% 10%, rgba(217, 70, 239, 0.24), transparent 60%),
+    radial-gradient(760px 720px at 80% 90%, rgba(56, 189, 248, 0.20), transparent 62%),
+    radial-gradient(680px 620px at 18% 94%, rgba(45, 212, 191, 0.16), transparent 60%),
+    linear-gradient(160deg, #0c0718, #070310);
+}
+[data-mode='dark'] .portal-shell { color: #e7e5f4; }
+[data-mode='dark'] .portal-shell .bg-white\/40,
+[data-mode='dark'] .portal-shell .bg-white\/30,
+[data-mode='dark'] .portal-shell .bg-white\/55,
+[data-mode='dark'] .portal-shell .bg-white\/60,
+[data-mode='dark'] .portal-shell .bg-white\/65 { background-color: rgba(28, 25, 70, 0.5); }
+[data-mode='dark'] .portal-shell .border-white\/50,
+[data-mode='dark'] .portal-shell .border-white\/40 { border-color: rgba(255, 255, 255, 0.12); }
+[data-mode='dark'] .portal-shell .border-purple-200,
+[data-mode='dark'] .portal-shell .border-purple-300 { border-color: rgba(167, 139, 250, 0.25); }
+[data-mode='dark'] .portal-shell .text-slate-900 { color: #f4f3fb; }
+[data-mode='dark'] .portal-shell .text-slate-800 { color: #e7e5f4; }
+[data-mode='dark'] .portal-shell .text-slate-700 { color: #d8d5ec; }
+[data-mode='dark'] .portal-shell .text-slate-600 { color: #bdb9da; }
+[data-mode='dark'] .portal-shell .text-slate-500 { color: #9b97bd; }
+[data-mode='dark'] .portal-shell .text-purple-700 { color: #c4b5fd; }
+[data-mode='dark'] .portal-shell .text-purple-600 { color: #a78bfa; }
+[data-mode='dark'] .portal-shell .text-emerald-600,
+[data-mode='dark'] .portal-shell .text-emerald-700 { color: #34d399; }
+[data-mode='dark'] .portal-shell .text-red-600 { color: #f87171; }
+[data-mode='dark'] .portal-shell .bg-purple-50 { background-color: rgba(124, 58, 237, 0.14); }
+[data-mode='dark'] .portal-shell .bg-purple-100 { background-color: rgba(124, 58, 237, 0.2); }
+[data-mode='dark'] .portal-shell .bg-purple-200 { background-color: rgba(124, 58, 237, 0.28); }
+[data-mode='dark'] .portal-shell input,
+[data-mode='dark'] .portal-shell select,
+[data-mode='dark'] .portal-shell textarea {
+  background-color: rgba(28, 25, 70, 0.55);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #e7e5f4;
+}
+[data-mode='dark'] .portal-shell .backdrop-blur-xl,
+[data-mode='dark'] .portal-shell .backdrop-blur-2xl { box-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.6); }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme='purple'] div.backdrop-blur-xl:hover { transform: none; }
+  [data-theme='purple'] .portal-shell main .backdrop-blur-xl { animation: none; }
+}

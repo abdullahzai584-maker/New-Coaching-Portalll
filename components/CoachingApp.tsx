@@ -29,7 +29,10 @@ import {
   ClipboardList,
   Menu,
   GraduationCap,
+  Sun,
+  Moon,
 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import ThreeBackground from './ThreeBackground';
 import LampLogin from './LampLogin';
 
@@ -162,6 +165,36 @@ export default function CoachingApp() {
   const [leaveReason, setLeaveReason] = useState('');
 
   // Plan form
+  const [mode, setMode] = useState<'light' | 'dark'>('light');
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('portal-mode') === 'dark') {
+        document.documentElement.setAttribute('data-mode', 'dark');
+        setMode('dark');
+      }
+    } catch { /* ignore */ }
+  }, []);
+  const applyMode = (m: 'light' | 'dark') => {
+    document.documentElement.setAttribute('data-mode', m);
+    try { localStorage.setItem('portal-mode', m); } catch { /* ignore */ }
+    setMode(m);
+  };
+  const toggleMode = (e: React.MouseEvent) => {
+    const next = mode === 'dark' ? 'light' : 'dark';
+    const x = e.clientX;
+    const y = e.clientY;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
+    if (!doc.startViewTransition || reduced) { applyMode(next); return; }
+    const endRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    const vt = doc.startViewTransition(() => applyMode(next));
+    vt.ready.then(() => {
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`] },
+        { duration: 650, easing: 'cubic-bezier(0.22,0.61,0.36,1)', pseudoElement: '::view-transition-new(root)' }
+      );
+    }).catch(() => { /* ignore */ });
+  };
   const [selectedPlan, setSelectedPlan] = useState('Pro Coaching');
   const [selectedLimit, setSelectedLimit] = useState(300);
 
@@ -761,7 +794,7 @@ export default function CoachingApp() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-transparent text-slate-600">
+      <div className="portal-shell min-h-screen flex items-center justify-center bg-transparent text-slate-600">
         <ThreeBackground />
         <div className="relative z-10 text-sm tracking-wide animate-pulse">Loading Coaching ERP...</div>
       </div>
@@ -770,7 +803,7 @@ export default function CoachingApp() {
 
   if (lockedReason) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-transparent text-slate-700 p-6">
+      <div className="portal-shell min-h-screen flex items-center justify-center bg-transparent text-slate-700 p-6">
         <ThreeBackground />
         <div className="relative z-10 max-w-md w-full rounded-3xl bg-white/40 border border-red-500/40 p-6 backdrop-blur-xl text-center space-y-4">
           <ShieldAlert className="w-12 h-12 text-red-600 mx-auto" />
@@ -942,7 +975,7 @@ export default function CoachingApp() {
   const completedSyllabusCount = syllabus.filter((item: any) => item.completed).length;
 
   return (
-    <div className="min-h-screen flex bg-transparent text-slate-800 overflow-x-hidden">
+    <div className="portal-shell min-h-screen flex bg-transparent text-slate-800 overflow-x-hidden">
       <ThreeBackground />
 
       {mobileMenuOpen && (
@@ -1100,6 +1133,23 @@ export default function CoachingApp() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleMode}
+              aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={mode === 'dark' ? 'Light mode' : 'Dark mode'}
+              className="theme-toggle relative grid place-items-center w-9 h-9 rounded-xl bg-white/40 border border-white/50 backdrop-blur-xl text-purple-700 hover:text-purple-600 transition shrink-0"
+            >
+              <motion.span
+                key={mode}
+                initial={{ rotate: -90, opacity: 0, scale: 0.4 }}
+                animate={{ rotate: 0, opacity: 1, scale: 1 }}
+                transition={{ type: 'spring', stiffness: 220, damping: 16 }}
+                className="block"
+              >
+                {mode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </motion.span>
+            </button>
             {isAdminPortal && (
               <button
                 type="button"

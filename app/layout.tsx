@@ -26,10 +26,17 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme="purple"
+      data-mode="light"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(localStorage.getItem('portal-mode')==='dark')document.documentElement.setAttribute('data-mode','dark')}catch(e){}",
+          }}
+        />
         {children}
       </body>
     </html>

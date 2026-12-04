@@ -171,6 +171,23 @@ a, button, input, select, textarea,
   color: var(--text);
 }
 
+/* Colorful blurred backdrop so the transparent glass panels read as glassmorphism
+   (replaces the old dark scrim that made the dashboard look grey/muddy). */
+[data-theme='purple'] .app-scrim {
+  background:
+    radial-gradient(680px 560px at 12% 16%, rgba(168, 85, 247, 0.42), transparent 62%),
+    radial-gradient(720px 620px at 88% 10%, rgba(236, 72, 153, 0.34), transparent 60%),
+    radial-gradient(760px 720px at 80% 90%, rgba(56, 189, 248, 0.32), transparent 62%),
+    radial-gradient(680px 620px at 18% 94%, rgba(45, 212, 191, 0.28), transparent 60%),
+    linear-gradient(160deg, #ede9fe 0%, #f5f3ff 48%, #fdf4ff 100%);
+}
+
+/* Floating glass depth for every blurred panel (curved glassmorphism) */
+[data-theme='purple'] .backdrop-blur-xl,
+[data-theme='purple'] .backdrop-blur-2xl {
+  box-shadow: 0 14px 38px -16px rgba(30, 27, 75, 0.24);
+}
+
 [data-theme='purple'] .glass-card,
 [data-theme='purple'] .card {
   background: var(--surface);

@@ -151,8 +151,8 @@ a, button, input, select, textarea,
 [data-theme='purple'] {
   --bg: #f5f3ff;
   --bg-elevated: #ffffff;
-  --surface: rgba(255, 255, 255, 0.72);
-  --surface-2: rgba(255, 255, 255, 0.6);
+  --surface: rgba(255, 255, 255, 0.55);
+  --surface-2: rgba(255, 255, 255, 0.42);
   --border: rgba(124, 58, 237, 0.14);
   --border-strong: rgba(124, 58, 237, 0.28);
   --text: #1e1b4b;
@@ -208,28 +208,44 @@ a, button, input, select, textarea,
 .grad-sky { background: linear-gradient(135deg, #38bdf8, #2563eb); color: #fff; }
 .grad-teal { background: linear-gradient(135deg, #2dd4bf, #0d9488); color: #fff; }
 
-/* Lamp login page (light) + dark stage for the 3D lamp */
+/* Lamp login — page goes dark (off) → glows up to light glass (on).
+   The 3D lamp floats directly on the page with NO background box. */
 .lamp-page {
+  background: #0a0616;
+}
+.lamp-bg-dark {
   background:
-    radial-gradient(900px 600px at 20% 10%, rgba(167, 139, 250, 0.2), transparent 60%),
+    radial-gradient(900px 600px at 30% 20%, rgba(76, 54, 140, 0.35), transparent 60%),
+    radial-gradient(700px 500px at 80% 90%, rgba(40, 24, 80, 0.4), transparent 60%),
+    linear-gradient(160deg, #0c0718, #070310);
+}
+.lamp-bg-light {
+  background:
+    radial-gradient(1000px 700px at 18% 8%, rgba(167, 139, 250, 0.28), transparent 60%),
+    radial-gradient(900px 650px at 108% 108%, rgba(217, 70, 239, 0.16), transparent 60%),
     linear-gradient(160deg, #faf9ff, #f1ecff);
 }
-.lamp-stage {
+.lamp-glow {
   background:
-    radial-gradient(120% 90% at 50% 0%, #3b2a6d 0%, #241b4d 55%, #171233 100%);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow: 0 24px 60px -12px rgba(30, 27, 75, 0.35);
+    radial-gradient(620px 520px at 30% 46%, rgba(255, 206, 138, 0.28), rgba(167, 139, 250, 0.12) 45%, transparent 72%);
+  mix-blend-mode: screen;
+}
+@media (max-width: 1023px) {
+  .lamp-glow { background: radial-gradient(520px 420px at 50% 30%, rgba(255, 206, 138, 0.26), rgba(167, 139, 250, 0.12) 45%, transparent 72%); }
+}
+.lamp-stage {
+  background: transparent;
+  border: none;
+  box-shadow: none;
   -webkit-tap-highlight-color: transparent;
 }
 .lamp-stage:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 4px;
+  outline: 2px solid var(--primary-soft);
+  outline-offset: 6px;
+  border-radius: 24px;
 }
 .lamp-card {
   box-shadow:
     0 24px 60px -12px rgba(30, 27, 75, 0.18),
-    0 0 0 1px rgba(255, 255, 255, 0.6) inset;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lamp-stage { box-shadow: var(--shadow); }
+    0 0 0 1px rgba(255, 255, 255, 0.55) inset;
 }

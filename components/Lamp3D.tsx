@@ -70,9 +70,11 @@ export default function Lamp3D({ isOn }: Lamp3DProps) {
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Floor
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x2a2350, roughness: 0.95, metalness: 0.0 });
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(4.5, 64), floorMat);
+    // Transparent shadow-catcher floor (no solid background disc — lamp floats on the page)
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(12, 12),
+      new THREE.ShadowMaterial({ opacity: 0.18 })
+    );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);

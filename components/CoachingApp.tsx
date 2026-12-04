@@ -1648,9 +1648,9 @@ export default function CoachingApp() {
             <h2 className="text-lg sm:text-xl font-bold">Plan & Student Limits</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {[
-                { name: 'Starter Coaching', limit: 150, price: 'PKR 8,000/mo' },
-                { name: 'Pro Coaching', limit: 300, price: 'PKR 15,000/mo' },
-                { name: 'Enterprise Campus', limit: 1000, price: 'PKR 30,000/mo' },
+                { name: 'Starter Coaching', limit: 150, price: 'PKR 5,599/mo' },
+                { name: 'Pro Coaching', limit: 300, price: 'PKR 11,199/mo' },
+                { name: 'Enterprise Campus', limit: 1000, price: 'PKR 20,000/mo' },
               ].map((pl) => (
                 <div
                   key={pl.name}

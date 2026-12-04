@@ -15,7 +15,7 @@ export default function ThreeBackground() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x070b19);
+    scene.background = new THREE.Color(0x050505);
 
     const camera = new THREE.PerspectiveCamera(
       70,
@@ -40,10 +40,10 @@ export default function ThreeBackground() {
     const particleGeo = new THREE.BufferGeometry();
     particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const particleMat = new THREE.PointsMaterial({
-      color: 0x818cf8,
+      color: 0xfbbf24,
       size: 0.1,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.35,
       depthWrite: false,
     });
     const particles = new THREE.Points(particleGeo, particleMat);
@@ -59,10 +59,10 @@ export default function ThreeBackground() {
     const shapeCount = prefersReducedMotion ? 3 : 5;
     for (let i = 0; i < shapeCount; i++) {
       const mat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? 0x6366f1 : 0xa78bfa,
+        color: i % 2 === 0 ? 0xf59e0b : 0xfde68a,
         wireframe: true,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.16,
       });
       const mesh = new THREE.Mesh(geos[i % geos.length], mat);
       mesh.position.set(

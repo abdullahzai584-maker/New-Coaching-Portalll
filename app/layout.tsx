@@ -25,7 +25,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      data-theme="skeuomorphism"
+      data-theme="lamp"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >

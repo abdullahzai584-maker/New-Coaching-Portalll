@@ -4,24 +4,24 @@
 /* Professional SaaS design tokens (dark educational ERP)              */
 /* ------------------------------------------------------------------ */
 :root {
-  /* Brand */
-  --primary: #6366f1;        /* indigo */
-  --primary-strong: #4f46e5;
-  --primary-soft: #818cf8;
-  --secondary: #8b5cf6;      /* violet */
+  /* Brand — warm lamp amber */
+  --primary: #f59e0b;        /* amber */
+  --primary-strong: #d97706;
+  --primary-soft: #fbbf24;
+  --secondary: #f97316;      /* warm orange */
 
-  /* Surfaces */
-  --bg: #070b19;
-  --bg-elevated: #0c1122;
-  --surface: rgba(15, 23, 48, 0.78);
-  --surface-2: rgba(17, 24, 39, 0.72);
-  --border: rgba(148, 163, 184, 0.18);
-  --border-strong: rgba(148, 163, 184, 0.32);
+  /* Surfaces — black / warm charcoal */
+  --bg: #050505;
+  --bg-elevated: #0c0a09;
+  --surface: rgba(28, 25, 23, 0.78);
+  --surface-2: rgba(28, 25, 23, 0.72);
+  --border: rgba(168, 162, 158, 0.18);
+  --border-strong: rgba(168, 162, 158, 0.32);
 
   /* Text */
-  --text: #f8fafc;
-  --text-muted: #a9b4c9;
-  --text-faint: #6b7689;
+  --text: #fafaf9;
+  --text-muted: #a8a29e;
+  --text-faint: #78716c;
 
   /* Semantic */
   --success: #34d399;
@@ -142,7 +142,104 @@ a, button, input, select, textarea,
   background:
     radial-gradient(1200px 800px at 80% -10%, color-mix(in srgb, var(--primary) 10%, transparent), transparent 60%),
     radial-gradient(1000px 700px at -10% 110%, color-mix(in srgb, var(--secondary) 8%, transparent), transparent 60%),
-    linear-gradient(to bottom, rgba(7, 11, 25, 0.55), rgba(7, 11, 25, 0.82));
+    linear-gradient(to bottom, rgba(5, 5, 5, 0.55), rgba(5, 5, 5, 0.82));
+}
+
+/* ------------------------------------------------------------------ */
+/* LAMP THEME — black room + warm amber light                          */
+/* ------------------------------------------------------------------ */
+[data-theme='lamp'] {
+  --bg: #050505;
+  --bg-elevated: #0c0a09;
+  --surface: rgba(24, 24, 27, 0.82);
+  --surface-2: rgba(24, 24, 27, 0.72);
+  --border: rgba(168, 162, 158, 0.16);
+  --border-strong: rgba(251, 191, 36, 0.28);
+  --text: #fafaf9;
+  --text-muted: #a8a29e;
+  --text-faint: #78716c;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 24px 60px -12px rgba(0, 0, 0, 0.75);
+}
+
+[data-theme='lamp'] body {
+  background:
+    radial-gradient(1000px 700px at 18% -10%, rgba(251, 191, 36, 0.07), transparent 60%),
+    radial-gradient(900px 650px at 110% 110%, rgba(245, 158, 11, 0.05), transparent 60%),
+    linear-gradient(160deg, #0a0a0a, #050505);
+}
+
+[data-theme='lamp'] .glass-card,
+[data-theme='lamp'] .card {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.035), rgba(0, 0, 0, 0.2)), var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+[data-theme='lamp'] input,
+[data-theme='lamp'] select,
+[data-theme='lamp'] textarea {
+  background: rgba(9, 9, 11, 0.85);
+  border: 1px solid rgba(168, 162, 158, 0.22);
+  color: var(--text);
+}
+[data-theme='lamp'] input:focus,
+[data-theme='lamp'] select:focus,
+[data-theme='lamp'] textarea:focus {
+  border-color: var(--primary-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent);
+}
+
+/* Solid amber buttons get dark text for readable contrast */
+[data-theme='lamp'] button.bg-amber-400,
+[data-theme='lamp'] button.bg-amber-500,
+[data-theme='lamp'] button.bg-amber-600,
+[data-theme='lamp'] [role='button'].bg-amber-400,
+[data-theme='lamp'] [role='button'].bg-amber-500,
+[data-theme='lamp'] [role='button'].bg-amber-600 {
+  color: #1c1917;
+  text-shadow: none;
+}
+
+/* Lamp login scene */
+.lamp-page {
+  background: #000;
+}
+.lamp-button {
+  -webkit-tap-highlight-color: transparent;
+}
+.lamp-button:focus-visible {
+  outline: 2px solid var(--primary-soft);
+  outline-offset: 6px;
+  border-radius: 18px;
+}
+.lamp-cone {
+  width: 210px;
+  height: 190px;
+  clip-path: polygon(41% 0, 59% 0, 100% 100%, 0 100%);
+  background: linear-gradient(
+    to bottom,
+    rgba(254, 243, 199, 0.55),
+    rgba(251, 191, 36, 0.28) 45%,
+    rgba(251, 191, 36, 0.05) 85%,
+    transparent
+  );
+  filter: blur(5px);
+}
+@media (min-width: 640px) {
+  .lamp-cone { width: 270px; height: 250px; }
+}
+@media (min-width: 1024px) {
+  .lamp-cone { width: 330px; height: 310px; }
+}
+.lamp-card {
+  box-shadow:
+    0 24px 60px -12px rgba(0, 0, 0, 0.75),
+    0 0 48px rgba(251, 191, 36, 0.07);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lamp-cone { filter: none; }
 }
 
 /* ------------------------------------------------------------------ */

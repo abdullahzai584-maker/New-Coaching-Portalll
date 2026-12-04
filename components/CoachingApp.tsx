@@ -1132,7 +1132,7 @@ export default function CoachingApp() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 justify-end">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 justify-end">
             <button
               type="button"
               onClick={toggleMode}

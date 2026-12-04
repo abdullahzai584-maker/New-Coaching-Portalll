@@ -1088,8 +1088,8 @@ export default function CoachingApp() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-white/40 border border-white/50 px-3.5 sm:px-5 py-3 backdrop-blur-xl">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 rounded-3xl bg-white/40 border border-white/50 px-3.5 sm:px-5 py-3 backdrop-blur-xl">
+          <div className="flex items-center gap-2.5 min-w-0 sm:flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -1132,7 +1132,7 @@ export default function CoachingApp() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 justify-end">
             <button
               type="button"
               onClick={toggleMode}

@@ -97,6 +97,23 @@ export async function GET(req: NextRequest) {
   }
 }
 
+// Restore session after preview exit — returns user session info
+export async function restoreHandler(req: NextRequest) {
+  try {
+    const session = sessionFromRequest(req);
+    if (!session) {
+      return NextResponse.json({ ok: false, message: 'No active session.' }, { status: 401 });
+    }
+    // PortalManager can always see their own restored state; no platform-owner gate
+    await connectDB();
+    // Read the last known user state from the session cookie payload
+    const payload = session;
+    return NextResponse.json({ ok: true, user: payload });
+  } catch (err) {
+    return NextResponse.json({ ok: false, message: 'Restore error.' }, { status: 500 });
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const session = sessionFromRequest(req);
@@ -131,6 +148,7 @@ export async function POST(req: NextRequest) {
       } = payload || {};
 
       const clientEmail = cleanEmail(ownerEmail);
+      if (!clientEmail) return badRequest('A valid client email is required.');
       const rawPass = cleanText(ownerPass, 200);
       if (rawPass.length < 6) return badRequest('Password must be at least 6 characters.');
       const ownerPassHash = await hashPassword(rawPass);
@@ -159,7 +177,7 @@ export async function POST(req: NextRequest) {
       sys.markModified('clients');
       await sys.save();
 
-      if (clientEmail) {
+      try {
         await User.findOneAndUpdate(
           { email: clientEmail },
           {
@@ -172,24 +190,31 @@ export async function POST(req: NextRequest) {
             },
           },
           { upsert: true }
-        ).catch(() => {});
-      }
+        );
 
-      await CoachingData.findOneAndUpdate(
-        { workspaceId: clientId },
-        {
-          $set: {
-            workspaceId: clientId,
-            tenantId: clientId,
-            instituteName: String(instituteName || '').trim(),
-            planName: String(planName || 'Pro Coaching'),
-            studentLimit: limitNum,
-            isTrial: clientStatus === 'Trial',
-            enabledModules: modulesList,
+        await CoachingData.findOneAndUpdate(
+          { workspaceId: clientId },
+          {
+            $set: {
+              workspaceId: clientId,
+              tenantId: clientId,
+              instituteName: cleanText(instituteName, 150),
+              planName: cleanText(planName, 80) || 'Pro Coaching',
+              studentLimit: limitNum,
+              isTrial: clientStatus === 'Trial',
+              enabledModules: modulesList,
+            },
           },
-        },
-        { upsert: true }
-      ).catch(() => {});
+          { upsert: true }
+        );
+      } catch (e: any) {
+        // Roll back the orphan client entry so the owner can retry cleanly.
+        sys.clients = (sys.clients || []).filter((c: any) => c.clientId !== clientId);
+        sys.markModified('clients');
+        await sys.save().catch(() => {});
+        if (e?.code === 11000) return badRequest('This email is already in use.');
+        throw e;
+      }
     } else if (action === 'EDIT_CLIENT') {
       const {
         clientId,
@@ -207,15 +232,21 @@ export async function POST(req: NextRequest) {
       const idx = (sys.clients || []).findIndex((c: any) => c.clientId === clientId);
       if (idx !== -1) {
         const oldClient = sys.clients[idx];
-        const clientEmail = cleanEmail(ownerEmail ?? oldClient.ownerEmail ?? '');
+        const emailInput = cleanText(ownerEmail, 254);
+        const clientEmail = emailInput ? cleanEmail(emailInput) : String(oldClient.ownerEmail || '');
+        if (emailInput && !clientEmail) return badRequest('Client email is invalid.');
         const providedPass = cleanText(ownerPass, 200);
-        const ownerPassHash = providedPass
-          ? /^\$2[aby]\$/.test(providedPass)
-            ? providedPass
-            : await hashPassword(providedPass)
-          : String(oldClient.ownerPass || '');
-        const feeAmt = cleanNumber(monthlyFeeAmount ?? oldClient.monthlyFeeAmount, 0, 100_000_000) || 15000;
-        const limitNum = cleanNumber(studentLimit ?? oldClient.studentLimit, 1, 100000) || 300;
+        if (providedPass && providedPass.length < 6) {
+          return badRequest('Password must be at least 6 characters.');
+        }
+        const ownerPassHash = providedPass ? await hashPassword(providedPass) : '';
+        const feeAmt = Number.isFinite(Number(monthlyFeeAmount))
+          ? cleanNumber(monthlyFeeAmount, 0, 100_000_000)
+          : Number(oldClient.monthlyFeeAmount || 15000);
+        const limitNum =
+          studentLimit === undefined || studentLimit === null || studentLimit === ''
+            ? Number(oldClient.studentLimit || 300)
+            : cleanNumber(studentLimit, 1, 100000) || 300;
         const updatedName = cleanText(instituteName ?? oldClient.instituteName, 150);
         const updatedPlan = cleanText(planName ?? oldClient.planName, 80) || 'Pro Coaching';
         const updatedStatus = cleanText(status ?? oldClient.status, 30) || 'Active';
@@ -228,7 +259,7 @@ export async function POST(req: NextRequest) {
           ...oldClient,
           instituteName: updatedName,
           ownerEmail: clientEmail,
-          ownerPass: ownerPassHash,
+          ...(ownerPassHash ? { ownerPass: ownerPassHash } : {}),
           whatsapp: cleanText(whatsapp ?? oldClient.whatsapp, 40),
           planName: updatedPlan,
           studentLimit: limitNum,
@@ -240,29 +271,33 @@ export async function POST(req: NextRequest) {
         sys.markModified('clients');
         await sys.save();
 
-        await User.updateOne(
-          { workspaceId: clientId },
-          {
-            $set: {
-              name: updatedName,
-              email: clientEmail,
-              ...(ownerPassHash ? { password: ownerPassHash } : {}),
-            },
-          }
-        ).catch(() => {});
-
-        await CoachingData.updateOne(
-          { workspaceId: clientId },
-          {
-            $set: {
-              instituteName: updatedName,
-              planName: updatedPlan,
-              studentLimit: limitNum,
-              isTrial: updatedStatus === 'Trial',
-              enabledModules: updatedModules,
-            },
-          }
-        ).catch(() => {});
+        try {
+          await User.updateOne(
+            { workspaceId: clientId },
+            {
+              $set: {
+                name: updatedName,
+                email: clientEmail,
+                ...(ownerPassHash ? { password: ownerPassHash } : {}),
+              },
+            }
+          );
+          await CoachingData.updateOne(
+            { workspaceId: clientId },
+            {
+              $set: {
+                instituteName: updatedName,
+                planName: updatedPlan,
+                studentLimit: limitNum,
+                isTrial: updatedStatus === 'Trial',
+                enabledModules: updatedModules,
+              },
+            }
+          );
+        } catch (e: any) {
+          if (e?.code === 11000) return badRequest('This email is already in use.');
+          throw e;
+        }
       }
     } else if (action === 'DELETE_CLIENT') {
       const { clientId } = payload || {};
@@ -271,14 +306,22 @@ export async function POST(req: NextRequest) {
       sys.markModified('clients');
       await sys.save();
 
-      await User.deleteMany({
-        $or: [
-          ...(clientId ? [{ workspaceId: clientId }] : []),
-          ...(targetClient?.ownerEmail
-            ? [{ email: String(targetClient.ownerEmail).trim().toLowerCase() }]
-            : []),
-        ],
-      }).catch(() => {});
+      try {
+        await User.deleteMany({
+          $or: [
+            ...(clientId ? [{ workspaceId: clientId }] : []),
+            ...(targetClient?.ownerEmail
+              ? [{ email: String(targetClient.ownerEmail).trim().toLowerCase() }]
+              : []),
+          ],
+        });
+      } catch (e) {
+        console.error('DELETE_CLIENT_USER_ERROR:', e);
+        return NextResponse.json({
+          ok: true,
+          warning: 'Client removed, but its user accounts could not all be deleted.',
+        });
+      }
     } else if (action === 'PREVIEW_CLIENT') {
       const { clientId } = payload || {};
       const targetClient = (sys.clients || []).find((c: any) => c.clientId === clientId);

@@ -283,96 +283,184 @@ export async function POST(req: NextRequest) {
     doc.leaves = Array.isArray(doc.leaves) ? doc.leaves : [];
 
     if (action === 'ADD_STUDENT') {
+      const stuName = cleanText(payload.name, 120);
+      if (!stuName) return badRequest('Student name is required.');
       const cleanPass = cleanText(payload.password, 200);
       if (cleanPass.length < 6) return badRequest('Password must be at least 6 characters.');
+      const rawEmail = cleanText(payload.email, 254);
+      const stuEmail = cleanEmail(rawEmail);
+      if (rawEmail && !stuEmail) return badRequest('Student email is invalid.');
+      const stuPhone = cleanText(payload.phone, 20);
+      if (stuPhone && !/^[0-9+\-() ]{7,20}$/.test(stuPhone)) {
+        return badRequest('Student phone number is invalid.');
+      }
       const stuId = `stu_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      const stuEmail = cleanEmail(payload.email);
       const passwordHash = await hashPassword(cleanPass);
 
       doc.students.push({
         id: stuId,
-        name: cleanText(payload.name, 120),
+        name: stuName,
         fatherName: cleanText(payload.fatherName, 120),
         email: stuEmail,
         password: passwordHash,
         batch: cleanText(payload.batch, 80) || '10th Science',
-        phone: cleanText(payload.phone, 40),
+        phone: stuPhone,
         absentCount: 0,
         todayAttendance: 'Present',
       });
       doc.markModified('students');
 
       if (stuEmail) {
-        await User.findOneAndUpdate(
-          { email: stuEmail },
-          {
-            $set: {
-              name: cleanText(payload.name, 120) || stuEmail,
-              email: stuEmail,
-              password: passwordHash,
-              role: 'Student',
-              workspaceId,
-              studentId: stuId,
+        try {
+          await User.findOneAndUpdate(
+            { email: stuEmail },
+            {
+              $set: {
+                name: stuName,
+                email: stuEmail,
+                password: passwordHash,
+                role: 'Student',
+                workspaceId,
+                studentId: stuId,
+              },
             },
-          },
-          { upsert: true }
-        ).catch(() => {});
+            { upsert: true }
+          );
+        } catch (e: any) {
+          if (e?.code === 11000) return badRequest('This email is already in use.');
+          throw e;
+        }
       }
     } else if (action === 'EDIT_STUDENT') {
-      doc.students = doc.students.map((s: any) =>
-        String(s.id) === String(payload.id)
-          ? {
-              ...s,
-              ...(payload.name !== undefined ? { name: cleanText(payload.name, 120) } : {}),
-              ...(payload.fatherName !== undefined
-                ? { fatherName: cleanText(payload.fatherName, 120) }
-                : {}),
-              ...(payload.batch !== undefined ? { batch: cleanText(payload.batch, 80) } : {}),
-              ...(payload.phone !== undefined ? { phone: cleanText(payload.phone, 40) } : {}),
-              ...(payload.todayAttendance !== undefined
-                ? { todayAttendance: cleanText(payload.todayAttendance, 20) }
-                : {}),
-              ...(payload.absentCount !== undefined
-                ? { absentCount: cleanNumber(payload.absentCount, 0, 10000) }
-                : {}),
+      const stuId = cleanText(payload.id, 80);
+      if (!stuId) return badRequest('Student id is required.');
+      const target = doc.students.find((s: any) => String(s.id) === stuId);
+      if (!target) return badRequest('Student not found.');
+
+      if (payload.name !== undefined && !cleanText(payload.name, 120)) {
+        return badRequest('Student name cannot be empty.');
+      }
+      if (
+        payload.todayAttendance !== undefined &&
+        !['Present', 'Absent'].includes(String(payload.todayAttendance))
+      ) {
+        return badRequest('Attendance must be Present or Absent.');
+      }
+
+      const nextEmailRaw = payload.email !== undefined ? cleanText(payload.email, 254) : undefined;
+      const nextEmail = nextEmailRaw !== undefined ? cleanEmail(nextEmailRaw) : undefined;
+      if (nextEmailRaw && !nextEmail) return badRequest('Student email is invalid.');
+      const newPassword = cleanText(payload.newPassword, 200);
+      if (newPassword && newPassword.length < 6) {
+        return badRequest('Password must be at least 6 characters.');
+      }
+
+      doc.students = doc.students.map((s: any) => {
+        if (String(s.id) !== stuId) return s;
+        const nextAttendance =
+          payload.todayAttendance !== undefined ? String(payload.todayAttendance) : s.todayAttendance;
+        const becameAbsent = nextAttendance === 'Absent' && s.todayAttendance !== 'Absent';
+        return {
+          ...s,
+          ...(payload.name !== undefined ? { name: cleanText(payload.name, 120) } : {}),
+          ...(payload.fatherName !== undefined
+            ? { fatherName: cleanText(payload.fatherName, 120) }
+            : {}),
+          ...(payload.batch !== undefined ? { batch: cleanText(payload.batch, 80) } : {}),
+          ...(payload.phone !== undefined ? { phone: cleanText(payload.phone, 20) } : {}),
+          ...(nextEmail !== undefined ? { email: nextEmail } : {}),
+          todayAttendance: nextAttendance,
+          // Server-derived, atomic: count a new absence only on the transition.
+          absentCount: Number(s.absentCount || 0) + (becameAbsent ? 1 : 0),
+        };
+      });
+      doc.markModified('students');
+
+      if (target?.email || nextEmail !== undefined || newPassword) {
+        const userEmail = nextEmail !== undefined ? nextEmail : String(target?.email || '').toLowerCase();
+        if (userEmail) {
+          try {
+            const update: Record<string, unknown> = {};
+            if (nextEmail !== undefined) update.email = nextEmail;
+            if (newPassword) update.password = await hashPassword(newPassword);
+            if (payload.name !== undefined) update.name = cleanText(payload.name, 120);
+            if (Object.keys(update).length > 0) {
+              await User.updateOne({ email: String(target?.email || '').toLowerCase(), role: 'Student' }, { $set: update });
             }
-          : s
-      );
-      doc.markModified('students');
+          } catch (e: any) {
+            if (e?.code === 11000) return badRequest('This email is already in use.');
+            throw e;
+          }
+        }
+      }
     } else if (action === 'DELETE_STUDENT') {
-      const target = doc.students.find((s: any) => String(s.id) === String(payload.id));
-      doc.students = doc.students.filter((s: any) => String(s.id) !== String(payload.id));
+      const stuId = cleanText(payload.id, 80);
+      if (!stuId) return badRequest('Student id is required.');
+      const target = doc.students.find((s: any) => String(s.id) === stuId);
+      if (!target) return badRequest('Student not found.');
+
+      doc.students = doc.students.filter((s: any) => String(s.id) !== stuId);
       doc.markModified('students');
+      await doc.save();
+
       if (target?.email) {
-        await User.deleteOne({
-          email: String(target.email).trim().toLowerCase(),
-          role: 'Student',
-          workspaceId,
-        }).catch(() => {});
+        try {
+          await User.deleteOne({
+            email: String(target.email).trim().toLowerCase(),
+            role: 'Student',
+            workspaceId,
+          });
+        } catch (e) {
+          console.error('DELETE_STUDENT_USER_ERROR:', e);
+          return NextResponse.json({
+            ok: true,
+            warning: 'Student removed, but its login account could not be deleted. Please retry.',
+            data: stripSecrets(sanitizeWorkspaceForRole(doc, session, sys)),
+          });
+        }
       }
     } else if (action === 'ADD_BATCH') {
+      const batchName = cleanText(payload.name, 120);
+      if (!batchName) return badRequest('Batch name is required.');
+      const batchTeacherId = cleanText(payload.teacherId, 80);
+      if (batchTeacherId && !doc.teachers.some((t: any) => String(t.id) === batchTeacherId)) {
+        return badRequest('Selected teacher does not exist.');
+      }
       doc.batches.push({
         id: `bat_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        name: cleanText(payload.name, 120),
-        teacherId: cleanText(payload.teacherId, 80),
+        name: batchName,
+        teacherId: batchTeacherId,
         teacher: cleanText(payload.teacher, 120),
         schedule: cleanText(payload.schedule, 200),
         fee: cleanNumber(payload.fee, 0, 10_000_000),
       });
       doc.markModified('batches');
     } else if (action === 'EDIT_BATCH') {
-      doc.batches = doc.batches.map((b: any) =>
-        String(b.id) === String(payload.id)
-          ? {
-              ...b,
-              name: cleanText(payload.name ?? b.name, 120),
-              teacherId: cleanText(payload.teacherId ?? b.teacherId, 80),
-              teacher: cleanText(payload.teacher ?? b.teacher, 120),
-              schedule: cleanText(payload.schedule ?? b.schedule, 200),
-              fee: cleanNumber(payload.fee ?? b.fee, 0, 10_000_000),
-            }
-          : b
-      );
+      const batchId = cleanText(payload.id, 80);
+      if (!batchId) return badRequest('Batch id is required.');
+      if (!doc.batches.some((b: any) => String(b.id) === batchId)) {
+        return badRequest('Batch not found.');
+      }
+      if (payload.name !== undefined && !cleanText(payload.name, 120)) {
+        return badRequest('Batch name cannot be empty.');
+      }
+      doc.batches = doc.batches.map((b: any) => {
+        if (String(b.id) !== batchId) return b;
+        // Only override keys actually provided; never blank existing values.
+        const next: any = { ...b };
+        if (payload.name !== undefined) next.name = cleanText(payload.name, 120);
+        if (payload.teacherId !== undefined && cleanText(payload.teacherId, 80)) {
+          next.teacherId = cleanText(payload.teacherId, 80);
+        }
+        if (payload.teacher !== undefined && cleanText(payload.teacher, 120)) {
+          next.teacher = cleanText(payload.teacher, 120);
+        }
+        if (payload.schedule !== undefined) next.schedule = cleanText(payload.schedule, 200);
+        if (payload.fee !== undefined && Number.isFinite(Number(payload.fee))) {
+          next.fee = cleanNumber(payload.fee, 0, 10_000_000);
+        }
+        return next;
+      });
       doc.markModified('batches');
     } else if (action === 'ADD_TEACHER') {
       const cleanPass = cleanText(payload.password, 200);
@@ -393,58 +481,96 @@ export async function POST(req: NextRequest) {
       doc.markModified('teachers');
 
       if (tchEmail) {
-        await User.findOneAndUpdate(
-          { email: tchEmail },
-          {
-            $set: {
-              name: cleanText(payload.name, 120) || tchEmail,
-              email: tchEmail,
-              password: passwordHash,
-              role: 'Teacher',
-              workspaceId,
-              teacherId: tchId,
+        try {
+          await User.findOneAndUpdate(
+            { email: tchEmail },
+            {
+              $set: {
+                name: cleanText(payload.name, 120) || tchEmail,
+                email: tchEmail,
+                password: passwordHash,
+                role: 'Teacher',
+                workspaceId,
+                teacherId: tchId,
+              },
             },
-          },
-          { upsert: true }
-        ).catch(() => {});
+            { upsert: true }
+          );
+        } catch (e: any) {
+          if (e?.code === 11000) return badRequest('This email is already in use.');
+          throw e;
+        }
       }
     } else if (action === 'EDIT_TEACHER') {
+      const tchId = cleanText(payload.id, 80);
+      if (!tchId) return badRequest('Teacher id is required.');
+      if (!doc.teachers.some((t: any) => String(t.id) === tchId)) {
+        return badRequest('Teacher not found.');
+      }
+      if (payload.name !== undefined && !cleanText(payload.name, 120)) {
+        return badRequest('Teacher name cannot be empty.');
+      }
       doc.teachers = doc.teachers.map((t: any) =>
-        String(t.id) === String(payload.id)
+        String(t.id) === tchId
           ? {
               ...t,
-              name: String(payload.name ?? t.name ?? '').trim(),
-              subject: String(payload.subject ?? t.subject ?? '').trim(),
-              phone: String(payload.phone ?? t.phone ?? '').trim(),
-              salary: Number(payload.salary ?? t.salary ?? 0),
+              ...(payload.name !== undefined ? { name: cleanText(payload.name, 120) } : {}),
+              ...(payload.subject !== undefined ? { subject: cleanText(payload.subject, 80) } : {}),
+              ...(payload.phone !== undefined ? { phone: cleanText(payload.phone, 20) } : {}),
+              ...(payload.salary !== undefined && Number.isFinite(Number(payload.salary))
+                ? { salary: cleanNumber(payload.salary, 0, 10_000_000) }
+                : {}),
             }
           : t
       );
       doc.markModified('teachers');
     } else if (action === 'ADD_CHALLAN') {
+      const challanMonth = cleanText(payload.month, 40);
+      if (!challanMonth) return badRequest('Fee month is required.');
+      const challanStudentId = cleanText(payload.studentId, 80);
+      if (challanStudentId && !doc.students.some((s: any) => String(s.id) === challanStudentId)) {
+        return badRequest('Selected student does not exist.');
+      }
+      const challanDue = cleanText(payload.dueDate, 40);
+      if (challanDue && !/^\d{4}-\d{2}-\d{2}$/.test(challanDue)) {
+        return badRequest('Due date must be YYYY-MM-DD.');
+      }
       doc.challans.push({
         id: `fee_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        studentId: cleanText(payload.studentId, 80),
+        studentId: challanStudentId,
         studentName: cleanText(payload.studentName, 120) || 'Student',
-        month: cleanText(payload.month, 40),
+        month: challanMonth,
         amount: cleanNumber(payload.amount, 0, 100_000_000),
-        dueDate: cleanText(payload.dueDate, 40),
-        status: cleanText(payload.status, 20) || 'Pending',
+        dueDate: challanDue,
+        // Status is always Pending on creation; only MARK_CHALLAN_PAID sets Paid.
+        status: 'Pending',
       });
       doc.markModified('challans');
     } else if (action === 'MARK_CHALLAN_PAID') {
+      const challanId = cleanText(payload.id, 80);
+      if (!challanId) return badRequest('Challan id is required.');
+      if (!doc.challans.some((c: any) => String(c.id) === challanId)) {
+        return badRequest('Challan not found.');
+      }
       doc.challans = doc.challans.map((c: any) =>
-        String(c.id) === String(payload.id) ? { ...c, status: 'Paid' } : c
+        String(c.id) === challanId ? { ...c, status: 'Paid' } : c
       );
       doc.markModified('challans');
     } else if (action === 'ADD_TEST') {
+      const testTitle = cleanText(payload.title, 120);
+      if (!testTitle) return badRequest('Test title is required.');
       const obt = cleanNumber(payload.obtainedMarks, 0, 100000);
       const tot = cleanNumber(payload.totalMarks, 1, 100000) || 100;
+      if (obt > tot) return badRequest('Obtained marks cannot be greater than total marks.');
+      const testStudentId = cleanText(payload.studentId, 80);
+      if (testStudentId && !doc.students.some((s: any) => String(s.id) === testStudentId)) {
+        return badRequest('Selected student does not exist.');
+      }
       doc.tests.push({
         id: `tst_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        title: cleanText(payload.title, 120),
+        title: testTitle,
         subject: cleanText(payload.subject, 80),
-        studentId: cleanText(payload.studentId, 80),
+        studentId: testStudentId,
         studentName: cleanText(payload.studentName, 120) || 'Student',
         obtainedMarks: obt,
         totalMarks: tot,
@@ -452,17 +578,24 @@ export async function POST(req: NextRequest) {
       });
       doc.markModified('tests');
     } else if (action === 'ADD_SYLLABUS_TOPIC') {
+      const sylTopic = cleanText(payload.topic, 200);
+      if (!sylTopic) return badRequest('Topic is required.');
       doc.syllabus.push({
         id: `syl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         subject: cleanText(payload.subject, 80),
         chapter: cleanText(payload.chapter, 120),
-        topic: cleanText(payload.topic, 200),
+        topic: sylTopic,
         completed: Boolean(payload.completed),
       });
       doc.markModified('syllabus');
     } else if (action === 'EDIT_SYLLABUS_TOPIC') {
+      const sylId = cleanText(payload.id, 80);
+      if (!sylId) return badRequest('Syllabus topic id is required.');
+      if (!doc.syllabus.some((item: any) => String(item.id) === sylId)) {
+        return badRequest('Syllabus topic not found.');
+      }
       doc.syllabus = doc.syllabus.map((item: any) =>
-        String(item.id) === String(payload.id)
+        String(item.id) === sylId
           ? {
               ...item,
               subject: cleanText(payload.subject ?? item.subject, 80),
@@ -473,22 +606,44 @@ export async function POST(req: NextRequest) {
       );
       doc.markModified('syllabus');
     } else if (action === 'TOGGLE_SYLLABUS_TOPIC') {
+      const sylId = cleanText(payload.id, 80);
+      if (!sylId) return badRequest('Syllabus topic id is required.');
+      if (!doc.syllabus.some((item: any) => String(item.id) === sylId)) {
+        return badRequest('Syllabus topic not found.');
+      }
       doc.syllabus = doc.syllabus.map((item: any) =>
-        String(item.id) === String(payload.id) ? { ...item, completed: !item.completed } : item
+        String(item.id) === sylId ? { ...item, completed: !item.completed } : item
       );
       doc.markModified('syllabus');
     } else if (action === 'ADD_DOUBT') {
+      const doubtQuestion = cleanText(payload.question, 2000);
+      if (!doubtQuestion) return badRequest('Question is required.');
       doc.doubts.push({
         id: `dbt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         subject: cleanText(payload.subject, 80),
-        question: cleanText(payload.question, 2000),
-        askedBy: cleanText(session?.name || payload.askedBy, 120) || 'Student',
+        question: doubtQuestion,
+        askedBy: cleanText(session?.name, 120) || 'Student',
+        askedById: session?.id || '',
         reply: '',
       });
       doc.markModified('doubts');
     } else if (action === 'EDIT_DOUBT') {
+      const doubtId = cleanText(payload.id, 80);
+      if (!doubtId) return badRequest('Doubt id is required.');
+      const target = doc.doubts.find((db: any) => String(db.id) === doubtId);
+      if (!target) return badRequest('Doubt not found.');
+      if (session.role === 'Student') {
+        const owns =
+          (target.askedById && String(target.askedById) === String(session.id)) ||
+          String(target.askedBy || '').trim().toLowerCase() ===
+            String(session.name || '').trim().toLowerCase();
+        if (!owns) return forbidden('You can only edit your own doubts.');
+      }
+      if (payload.question !== undefined && !cleanText(payload.question, 2000)) {
+        return badRequest('Question cannot be empty.');
+      }
       doc.doubts = doc.doubts.map((db: any) =>
-        String(db.id) === String(payload.id)
+        String(db.id) === doubtId
           ? {
               ...db,
               subject: cleanText(payload.subject ?? db.subject, 80),
@@ -498,30 +653,59 @@ export async function POST(req: NextRequest) {
       );
       doc.markModified('doubts');
     } else if (action === 'REPLY_DOUBT') {
+      const doubtId = cleanText(payload.id, 80);
+      if (!doubtId) return badRequest('Doubt id is required.');
+      if (!doc.doubts.some((db: any) => String(db.id) === doubtId)) {
+        return badRequest('Doubt not found.');
+      }
       doc.doubts = doc.doubts.map((db: any) =>
-        String(db.id) === String(payload.id)
+        String(db.id) === doubtId
           ? { ...db, reply: cleanText(payload.reply, 2000) }
           : db
       );
       doc.markModified('doubts');
     } else if (action === 'REQUEST_TEACHER_LEAVE') {
+      const leaveReason = cleanText(payload.reason, 1000);
+      if (!leaveReason) return badRequest('Leave reason is required.');
+      const leaveDate = cleanText(payload.date, 40);
+      if (leaveDate && !/^\d{4}-\d{2}-\d{2}$/.test(leaveDate)) {
+        return badRequest('Leave date must be YYYY-MM-DD.');
+      }
+      const leaveTeacherId = cleanText(payload.teacherId || session?.teacherId, 80);
+      if (leaveTeacherId && !doc.teachers.some((t: any) => String(t.id) === leaveTeacherId)) {
+        return badRequest('Teacher does not exist.');
+      }
       doc.leaves.push({
         id: `lv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        teacherId: cleanText(payload.teacherId || session?.teacherId, 80),
+        teacherId: leaveTeacherId,
         teacherName: cleanText(payload.teacherName || session?.name, 120) || 'Teacher',
-        date: cleanText(payload.date, 40),
-        reason: cleanText(payload.reason, 1000),
+        date: leaveDate,
+        reason: leaveReason,
         status: 'Pending',
       });
       doc.markModified('leaves');
     } else if (action === 'APPROVE_LEAVE') {
+      const leaveId = cleanText(payload.id, 80);
+      if (!leaveId) return badRequest('Leave id is required.');
+      const targetLeave = doc.leaves.find((lv: any) => String(lv.id) === leaveId);
+      if (!targetLeave) return badRequest('Leave not found.');
+      if (targetLeave.status !== 'Pending') {
+        return NextResponse.json(
+          { ok: false, message: 'This leave is already processed.' },
+          { status: 409 }
+        );
+      }
       doc.leaves = doc.leaves.map((lv: any) =>
-        String(lv.id) === String(payload.id) ? { ...lv, status: 'Approved' } : lv
+        String(lv.id) === leaveId ? { ...lv, status: 'Approved' } : lv
       );
       doc.markModified('leaves');
     } else if (action === 'REQUEST_UPGRADE') {
       const prevPlan = doc.planName;
       const nextPlan = cleanText(payload.planName || doc.planName, 80) || 'Pro Coaching';
+      const allowedPlans = ['Starter Coaching', 'Pro Coaching', 'Enterprise Campus'];
+      if (!allowedPlans.includes(nextPlan) && !/trial/i.test(nextPlan)) {
+        return badRequest('Invalid plan selected.');
+      }
       const nextIsTrial = /trial/i.test(nextPlan);
       doc.planName = nextPlan;
       doc.studentLimit = cleanNumber(payload.studentLimit || doc.studentLimit, 1, 100000) || 300;

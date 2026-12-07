@@ -50,6 +50,9 @@
 [data-theme='pink']    { --primary: #ec4899; --primary-strong: #db2777; --primary-soft: #f472b6; --secondary: #d946ef; }
 [data-theme='slate']   { --primary: #475569; --primary-strong: #334155; --primary-soft: #94a3b8; --secondary: #64748b; }
 
+/* --- Mobile: minimum tap target 44px for all action buttons --- */
+button, [role="button"] { min-height: 44px; min-width: 44px; }
+
 * {
   box-sizing: border-box;
 }

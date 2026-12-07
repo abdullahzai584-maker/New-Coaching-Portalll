@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -88,7 +88,7 @@ export default function CoachingApp() {
   const [stuName, setStuName] = useState('');
   const [stuFather, setStuFather] = useState('');
   const [stuEmail, setStuEmail] = useState('');
-  const [stuPass, setStuPass] = useState('123456');
+  const [stuPass, setStuPass] = useState('');
   const [stuBatch, setStuBatch] = useState('10th Science');
   const [stuPhone, setStuPhone] = useState('');
 
@@ -115,7 +115,7 @@ export default function CoachingApp() {
   const [tchSubject, setTchSubject] = useState('');
   const [tchPhone, setTchPhone] = useState('');
   const [tchEmail, setTchEmail] = useState('');
-  const [tchPass, setTchPass] = useState('teacher123');
+  const [tchPass, setTchPass] = useState('');
   const [tchSalary, setTchSalary] = useState('35000');
 
   const [editingTeacher, setEditingTeacher] = useState<any>(null);
@@ -174,7 +174,7 @@ export default function CoachingApp() {
   // Owner forms, modular selection & edit state
   const [newInstName, setNewInstName] = useState('');
   const [newOwnerEmail, setNewOwnerEmail] = useState('');
-  const [newOwnerPass, setNewOwnerPass] = useState('123456');
+  const [newOwnerPass, setNewOwnerPass] = useState('');
   const [newOwnerPhone, setNewOwnerPhone] = useState('');
   const [newPlan, setNewPlan] = useState('Pro Coaching');
   const [newLimit, setNewLimit] = useState(300);
@@ -252,6 +252,18 @@ export default function CoachingApp() {
       }
     })();
   }, []);
+
+  // Reset activeNav if the current navigation module is disabled for the user's role
+  useEffect(() => {
+    const validNavs = ['dashboard', 'plan', 'students', 'batches', 'attendance', 'syllabus', 'fees', 'exams', 'doubts', 'reports', 'weak', 'teachers', 'leaves', 'alerts'];
+    if (user && data) {
+      const userModules = Array.isArray(data.enabledModules) ? data.enabledModules : [];
+      const isValid = validNavs.includes(activeNav) || userModules.includes(activeNav);
+      if (!isValid) {
+        setActiveNav('dashboard');
+      }
+    }
+  }, [activeNav, data, user]);
 
   const hpRef = useRef<HTMLInputElement>(null);
   const tsRef = useRef<number | null>(null);
@@ -348,47 +360,28 @@ export default function CoachingApp() {
         }),
       });
       const json = await res.json();
-      if (json.ok && json.previewUser) {
-        setUser({ ...json.previewUser, isTrial: isClientTrial });
-        setData(
-          json.previewData || {
-            workspaceId: client.clientId,
-            instituteName: client.instituteName,
-            planName: client.planName,
-            studentLimit: client.studentLimit,
-            isTrial: isClientTrial,
-            enabledModules: clientMods,
-          }
-        );
-        setAnnouncements(json.announcements || []);
-        setActiveNav('dashboard');
-        setMobileMenuOpen(false);
-        notify(`Previewing ${client.instituteName}`);
+      if (!json.ok || !json.previewUser) {
+        notify(json.message || 'Preview failed. Please try again.');
         return;
       }
+      setUser({ ...json.previewUser, isTrial: isClientTrial });
+      setData(
+        json.previewData || {
+          workspaceId: client.clientId,
+          instituteName: client.instituteName,
+          planName: client.planName,
+          studentLimit: client.studentLimit,
+          isTrial: isClientTrial,
+          enabledModules: clientMods,
+        }
+      );
+      setAnnouncements(json.announcements || []);
+      setActiveNav('dashboard');
+      setMobileMenuOpen(false);
+      notify(`Previewing ${client.instituteName}`);
     } catch {
-      // fallback below
+      notify('Network error during preview - nothing changed.');
     }
-
-    setUser({
-      id: client.clientId,
-      name: client.instituteName || client.ownerEmail || 'Client Preview',
-      email: client.ownerEmail || '',
-      role: 'ClientAdmin',
-      workspaceId: client.clientId,
-      isTrial: isClientTrial,
-    });
-    setData({
-      workspaceId: client.clientId,
-      instituteName: client.instituteName,
-      planName: client.planName,
-      studentLimit: client.studentLimit,
-      isTrial: isClientTrial,
-      enabledModules: clientMods,
-    });
-    setActiveNav('dashboard');
-    setMobileMenuOpen(false);
-    notify(`Previewing ${client.instituteName}`);
   };
 
   const handleExitPreviewToOwner = async () => {
@@ -424,151 +417,30 @@ export default function CoachingApp() {
   };
 
   const sendCoachingAction = async (action: string, payload: any) => {
-    const workspaceId = user?.workspaceId || 'trial_demo';
     try {
       const res = await fetch('/api/coaching', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action,
-          payload: { ...payload, workspaceId },
-        }),
+        body: JSON.stringify({ action, payload }),
       });
       const json = await res.json();
-      if (json.ok && json.data) {
+      if (!json.ok) {
+        notify(json.message || 'Save failed. Please try again.');
+        return null;
+      }
+      if (json.data) {
         setData(json.data);
-        notify('Saved!');
-        return json;
+        if (action === 'REQUEST_UPGRADE') {
+          const nextIsTrial = Boolean(json.data.isTrial);
+          setUser((u: any) => (u ? { ...u, isTrial: nextIsTrial } : u));
+        }
       }
-      if (!json.ok && json.message) {
-        notify(json.message);
-        return;
-      }
+      notify('Saved!');
+      return json;
     } catch {
-      // fallback to local state below
+      notify('Network error - not saved.');
+      return null;
     }
-
-    setData((prev: any) => {
-      const current = prev || {};
-      const students = current.students || [];
-      const batches = current.batches || [];
-      const teachers = current.teachers || [];
-      const challans = current.challans || [];
-      const tests = current.tests || [];
-      const syllabus = current.syllabus || [];
-      const doubts = current.doubts || [];
-      const leaves = current.leaves || [];
-
-      if (action === 'ADD_STUDENT') {
-        return {
-          ...current,
-          students: [
-            ...students,
-            { id: 'stu_' + Date.now(), ...payload, absentCount: 0, todayAttendance: 'Present' },
-          ],
-        };
-      }
-      if (action === 'EDIT_STUDENT') {
-        return {
-          ...current,
-          students: students.map((s: any) => (s.id === payload.id ? { ...s, ...payload } : s)),
-        };
-      }
-      if (action === 'DELETE_STUDENT') {
-        return { ...current, students: students.filter((s: any) => s.id !== payload.id) };
-      }
-      if (action === 'ADD_BATCH') {
-        return { ...current, batches: [...batches, { id: 'bat_' + Date.now(), ...payload }] };
-      }
-      if (action === 'EDIT_BATCH') {
-        return {
-          ...current,
-          batches: batches.map((b: any) => (b.id === payload.id ? { ...b, ...payload } : b)),
-        };
-      }
-      if (action === 'ADD_TEACHER') {
-        return { ...current, teachers: [...teachers, { id: 'tch_' + Date.now(), ...payload }] };
-      }
-      if (action === 'EDIT_TEACHER') {
-        return {
-          ...current,
-          teachers: teachers.map((t: any) => (t.id === payload.id ? { ...t, ...payload } : t)),
-        };
-      }
-      if (action === 'ADD_CHALLAN') {
-        return { ...current, challans: [...challans, { id: 'fee_' + Date.now(), ...payload }] };
-      }
-      if (action === 'MARK_CHALLAN_PAID') {
-        return {
-          ...current,
-          challans: challans.map((c: any) => (c.id === payload.id ? { ...c, status: 'Paid' } : c)),
-        };
-      }
-      if (action === 'ADD_TEST') {
-        const tot = Number(payload.totalMarks || 100);
-        const obt = Number(payload.obtainedMarks || 0);
-        const pct = tot > 0 ? (obt / tot) * 100 : 0;
-        const grade = pct >= 80 ? 'A+' : pct >= 70 ? 'A' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : 'F';
-        return { ...current, tests: [...tests, { id: 'tst_' + Date.now(), ...payload, grade }] };
-      }
-      if (action === 'ADD_SYLLABUS_TOPIC') {
-        return { ...current, syllabus: [...syllabus, payload] };
-      }
-      if (action === 'EDIT_SYLLABUS_TOPIC') {
-        return {
-          ...current,
-          syllabus: syllabus.map((item: any) =>
-            item.id === payload.id ? { ...item, ...payload } : item
-          ),
-        };
-      }
-      if (action === 'TOGGLE_SYLLABUS_TOPIC') {
-        return {
-          ...current,
-          syllabus: syllabus.map((item: any) =>
-            item.id === payload.id ? { ...item, completed: !item.completed } : item
-          ),
-        };
-      }
-      if (action === 'ADD_DOUBT') {
-        return { ...current, doubts: [...doubts, payload] };
-      }
-      if (action === 'EDIT_DOUBT') {
-        return {
-          ...current,
-          doubts: doubts.map((db: any) => (db.id === payload.id ? { ...db, ...payload } : db)),
-        };
-      }
-      if (action === 'REPLY_DOUBT') {
-        return {
-          ...current,
-          doubts: doubts.map((db: any) => (db.id === payload.id ? { ...db, reply: payload.reply } : db)),
-        };
-      }
-      if (action === 'REQUEST_TEACHER_LEAVE') {
-        return { ...current, leaves: [...leaves, payload] };
-      }
-      if (action === 'APPROVE_LEAVE') {
-        return {
-          ...current,
-          leaves: leaves.map((lv: any) => (lv.id === payload.id ? { ...lv, status: 'Approved' } : lv)),
-        };
-      }
-      if (action === 'REQUEST_UPGRADE') {
-        const nextPlan = payload.planName || current.planName;
-        const nextIsTrial = /trial/i.test(String(nextPlan || ''));
-        setUser((u: any) => (u ? { ...u, isTrial: nextIsTrial } : u));
-        return {
-          ...current,
-          planName: nextPlan,
-          studentLimit: Number(payload.studentLimit || current.studentLimit),
-          isTrial: nextIsTrial,
-        };
-      }
-      return current;
-    });
-
-    notify('Saved!');
   };
 
   const sendOwnerAction = async (action: string, payload: any = {}) => {
@@ -579,140 +451,19 @@ export default function CoachingApp() {
         body: JSON.stringify({ action, payload }),
       });
       const json = await res.json();
+      if (!json.ok) {
+        notify(json.message || 'Save failed. Please try again.');
+        return null;
+      }
       const updatedSys = json.sys || json.systemState;
-      if (json.ok && updatedSys) {
-        setOwnerSys(updatedSys);
-        if (typeof json.workspacesCount === 'number') {
-          setWorkspacesCount(json.workspacesCount);
-        }
-        notify('Saved!');
-        return;
-      }
+      if (updatedSys) setOwnerSys(updatedSys);
+      if (typeof json.workspacesCount === 'number') setWorkspacesCount(json.workspacesCount);
+      notify('Saved!');
+      return json;
     } catch {
-      // fallback to local state below
+      notify('Network error - not saved.');
+      return null;
     }
-
-    setOwnerSys((prev: any) => {
-      const current = prev || {
-        clients: [],
-        activityLogs: [],
-        announcements: [],
-        trialIpRegistry: [],
-        trialExtraDays: 0,
-        trialKilled: false,
-      };
-      const clients = current.clients || [];
-
-      if (action === 'CREATE_CLIENT') {
-        const feeAmt = Number(payload.monthlyFeeAmount || 15000);
-        const created = {
-          clientId: 'clt_' + Date.now(),
-          instituteName: payload.instituteName || 'Coaching Institute',
-          ownerEmail: payload.ownerEmail || '',
-          ownerPass: payload.ownerPass || '',
-          whatsapp: payload.whatsapp || '',
-          planName: payload.planName || 'Pro Coaching',
-          studentLimit: Number(payload.studentLimit || 300),
-          monthlyFee: `PKR ${feeAmt.toLocaleString()}`,
-          monthlyFeeAmount: feeAmt,
-          status: payload.status || 'Active',
-          billingStatus: payload.billingStatus || 'Paid',
-          trialDaysLeft: (payload.status || 'Active') === 'Trial' ? 2 : 0,
-          enabledModules: Array.isArray(payload.enabledModules)
-            ? payload.enabledModules
-            : [...ALL_MODULE_KEYS],
-        };
-        return { ...current, clients: [...clients, created] };
-      }
-      if (action === 'EDIT_CLIENT') {
-        const feeAmt = Number(payload.monthlyFeeAmount || 15000);
-        return {
-          ...current,
-          clients: clients.map((c: any) =>
-            c.clientId === payload.clientId
-              ? {
-                  ...c,
-                  instituteName: payload.instituteName,
-                  ownerEmail: payload.ownerEmail,
-                  ownerPass: payload.ownerPass,
-                  whatsapp: payload.whatsapp,
-                  planName: payload.planName,
-                  studentLimit: Number(payload.studentLimit || 300),
-                  monthlyFee: `PKR ${feeAmt.toLocaleString()}`,
-                  monthlyFeeAmount: feeAmt,
-                  status: payload.status,
-                  enabledModules: Array.isArray(payload.enabledModules)
-                    ? payload.enabledModules
-                    : c.enabledModules || [...ALL_MODULE_KEYS],
-                }
-              : c
-          ),
-        };
-      }
-      if (action === 'DELETE_CLIENT') {
-        return {
-          ...current,
-          clients: clients.filter((c: any) => c.clientId !== payload.clientId),
-        };
-      }
-      if (action === 'SET_CLIENT_STATUS') {
-        return {
-          ...current,
-          clients: clients.map((c: any) =>
-            c.clientId === payload.clientId ? { ...c, status: payload.status } : c
-          ),
-        };
-      }
-      if (action === 'TOGGLE_BILLING_STATUS') {
-        return {
-          ...current,
-          clients: clients.map((c: any) =>
-            c.clientId === payload.clientId
-              ? { ...c, billingStatus: c.billingStatus === 'Paid' ? 'Unpaid' : 'Paid' }
-              : c
-          ),
-        };
-      }
-      if (action === 'EXTEND_GLOBAL_TRIAL') {
-        return {
-          ...current,
-          trialExtraDays: Number(current.trialExtraDays || 0) + Number(payload.days || 2),
-        };
-      }
-      if (action === 'TOGGLE_TRIAL_KILL') {
-        return { ...current, trialKilled: !current.trialKilled };
-      }
-      if (action === 'EXTEND_CLIENT_TRIAL') {
-        return {
-          ...current,
-          clients: clients.map((c: any) =>
-            c.clientId === payload.clientId
-              ? { ...c, trialDaysLeft: Number(c.trialDaysLeft || 0) + Number(payload.days || 4) }
-              : c
-          ),
-        };
-      }
-      if (action === 'RESET_TRIAL_IPS') {
-        return { ...current, trialIpRegistry: [] };
-      }
-      if (action === 'SEND_ANNOUNCEMENT') {
-        return {
-          ...current,
-          announcements: [
-            {
-              id: 'ann_' + Date.now(),
-              title: payload.title || 'Notice',
-              message: payload.message || '',
-              date: new Date().toISOString().slice(0, 10),
-            },
-            ...(current.announcements || []),
-          ],
-        };
-      }
-      return current;
-    });
-
-    notify('Saved!');
   };
 
   const askAiAssistant = async (e: React.FormEvent) => {
@@ -794,7 +545,7 @@ export default function CoachingApp() {
         <div className="relative z-10 w-full max-w-md rounded-2xl bg-slate-950/75 border border-slate-800/80 p-5 sm:p-6 backdrop-blur-md shadow-2xl space-y-5">
           <div className="text-center space-y-1">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs">
-              <Sparkles className="w-3.5 h-3.5" /> Our Coaching™ ERP
+              <Sparkles className="w-3.5 h-3.5" /> Our Coachingâ„¢ ERP
             </div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Coaching Management Portal</h1>
             <p className="text-xs text-slate-400">
@@ -870,7 +621,7 @@ export default function CoachingApp() {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/85 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
                   />
                 </div>
@@ -1174,19 +925,19 @@ export default function CoachingApp() {
               )}
               {isTeacher && (
                 <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-semibold">
-                  {data?.instituteName || 'Coaching'} • Teacher Workspace
+                  {data?.instituteName || 'Coaching'} â€¢ Teacher Workspace
                 </span>
               )}
               {isStudent && (
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold">
-                  {data?.instituteName || 'Coaching'} • Student:{' '}
+                  {data?.instituteName || 'Coaching'} â€¢ Student:{' '}
                   <strong>{myStudentProfile?.name || user.name}</strong>
                   {myStudentProfile?.batch ? ` (${myStudentProfile.batch})` : ''}
                 </span>
               )}
               {isOwner && (
                 <span className="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-semibold">
-                  Owner • Clients: <strong>{clients.length}</strong> • Workspaces:{' '}
+                  Owner â€¢ Clients: <strong>{clients.length}</strong> â€¢ Workspaces:{' '}
                   <strong>{workspacesCount}</strong>
                 </span>
               )}
@@ -1258,7 +1009,7 @@ export default function CoachingApp() {
         {/* ================= OWNER VIEWS ================= */}
         {isOwner && activeNav === 'owner_clients' && (
           <div className="space-y-5">
-            <h2 className="text-lg sm:text-xl font-bold">Platform Owner — All Clients / Tenants List</h2>
+            <h2 className="text-lg sm:text-xl font-bold">Platform Owner â€” All Clients / Tenants List</h2>
 
             <form
               onSubmit={(e) => {
@@ -1299,10 +1050,12 @@ export default function CoachingApp() {
                   className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
                 />
                 <input
-                  type="text"
+                  type="password"
                   value={newOwnerPass}
                   onChange={(e) => setNewOwnerPass(e.target.value)}
                   placeholder="Password"
+                  required
+                  minLength={6}
                   className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
                 />
                 <input
@@ -1789,10 +1542,10 @@ export default function CoachingApp() {
                     className="flex flex-wrap justify-between gap-2 py-1.5 border-b border-slate-800/60"
                   >
                     <span>
-                      <strong>{log.actor}</strong> — {log.action}
+                      <strong>{log.actor}</strong> â€” {log.action}
                     </span>
                     <span className="text-slate-400">
-                      IP: {log.ip || 'N/A'} • {log.time}
+                      IP: {log.ip || 'N/A'} â€¢ {log.time}
                     </span>
                   </div>
                 ))
@@ -1843,7 +1596,7 @@ export default function CoachingApp() {
         {isTeacher && activeNav === 'dashboard' && (
           <div className="space-y-5">
             <h2 className="text-lg sm:text-xl font-bold">
-              Welcome, {user.name} — Teacher Dashboard
+              Welcome, {user.name} â€” Teacher Dashboard
             </h2>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {hasModule('batches') && (
@@ -1882,7 +1635,7 @@ export default function CoachingApp() {
         {isStudent && activeNav === 'dashboard' && (
           <div className="space-y-5">
             <h2 className="text-lg sm:text-xl font-bold">
-              Welcome, {myStudentProfile?.name || user.name} — Student Portal
+              Welcome, {myStudentProfile?.name || user.name} â€” Student Portal
             </h2>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {hasModule('batches') && (
@@ -1943,7 +1696,7 @@ export default function CoachingApp() {
         {isAdminPortal && activeNav === 'dashboard' && (
           <div className="space-y-5">
             <h2 className="text-lg sm:text-xl font-bold">
-              {data?.instituteName || user.name} — Dashboard
+              {data?.instituteName || user.name} â€” Dashboard
             </h2>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {hasModule('students') && (
@@ -2002,7 +1755,7 @@ export default function CoachingApp() {
                     key={s.id}
                     className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25"
                   >
-                    <strong>{s.name}</strong> ({s.batch}) — Absents: {s.absentCount || 0} • Today:{' '}
+                    <strong>{s.name}</strong> ({s.batch}) â€” Absents: {s.absentCount || 0} â€¢ Today:{' '}
                     {s.todayAttendance || 'Present'}
                   </div>
                 ))
@@ -2057,10 +1810,12 @@ export default function CoachingApp() {
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
-                type="text"
+                type="password"
                 value={stuPass}
                 onChange={(e) => setStuPass(e.target.value)}
                 placeholder="Student Pass"
+                required
+                minLength={6}
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
@@ -2543,10 +2298,10 @@ export default function CoachingApp() {
                   className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs"
                 >
                   <div className="min-w-0">
-                    <strong>{item.topic}</strong> —{' '}
+                    <strong>{item.topic}</strong> â€”{' '}
                     <span className="text-slate-400">
                       {item.subject}
-                      {item.chapter ? ` • ${item.chapter}` : ''}
+                      {item.chapter ? ` â€¢ ${item.chapter}` : ''}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -2782,8 +2537,8 @@ export default function CoachingApp() {
                     className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex flex-wrap justify-between gap-2"
                   >
                     <span>
-                      <strong>{matchedStudent?.name || t.studentName || 'Student'}</strong> —{' '}
-                      <strong>{t.title}</strong> ({t.subject}) — {t.obtainedMarks}/{t.totalMarks}
+                      <strong>{matchedStudent?.name || t.studentName || 'Student'}</strong> â€”{' '}
+                      <strong>{t.title}</strong> ({t.subject}) â€” {t.obtainedMarks}/{t.totalMarks}
                     </span>
                     <span className="font-bold text-indigo-300 whitespace-nowrap">
                       Grade: {t.grade}
@@ -3017,10 +2772,12 @@ export default function CoachingApp() {
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
-                type="text"
+                type="password"
                 value={tchPass}
                 onChange={(e) => setTchPass(e.target.value)}
                 placeholder="Teacher Pass"
+                required
+                minLength={6}
                 className="px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-700 text-xs"
               />
               <input
@@ -3201,8 +2958,8 @@ export default function CoachingApp() {
                     className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 backdrop-blur-md text-xs flex flex-wrap justify-between items-center gap-2"
                   >
                     <div>
-                      <strong>{matchedTeacher?.name || lv.teacherName || 'Teacher'}</strong> ({lv.date}) —{' '}
-                      {lv.reason} • <span>{lv.status}</span>
+                      <strong>{matchedTeacher?.name || lv.teacherName || 'Teacher'}</strong> ({lv.date}) â€”{' '}
+                      {lv.reason} â€¢ <span>{lv.status}</span>
                     </div>
                     {isAdminPortal && lv.status !== 'Approved' && (
                       <button
@@ -3291,7 +3048,7 @@ export default function CoachingApp() {
                     });
                     const wa = res?.whatsapp;
                     if (wa?.url && !wa?.sent) {
-                      notify('Plan apply request ready — opening WhatsApp to 03213091550');
+                      notify('Plan apply request ready â€” opening WhatsApp to 03213091550');
                       window.open(wa.url, '_blank', 'noopener,noreferrer');
                     } else if (wa?.sent) {
                       notify('Plan apply request sent to WhatsApp 03213091550');

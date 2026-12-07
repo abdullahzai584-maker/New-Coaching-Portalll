@@ -31,7 +31,7 @@ export function buildPlanWhatsAppMessage(input: {
   workspaceId?: string;
 }): string {
   const lines = [
-    '🆕 *Plan Apply Request*',
+    '*Plan Apply Request*',
     `Institute: ${input.instituteName || 'N/A'}`,
     `Contact: ${input.contactEmail || 'N/A'}`,
     `Selected Plan: ${input.planName || 'N/A'}`,

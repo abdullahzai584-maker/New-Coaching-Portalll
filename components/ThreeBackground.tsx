@@ -118,16 +118,28 @@ export default function ThreeBackground() {
       cancelAnimationFrame(animId);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('resize', handleResize);
-      if (renderer.domElement && container.contains(renderer.domElement)) {
-        container.removeChild(renderer.domElement);
+      try {
+        if (renderer.domElement && container && container.contains(renderer.domElement)) {
+          container.removeChild(renderer.domElement);
+        }
+      } catch {
+        // ignore DOM removal race
       }
-      renderer.dispose();
-      particleGeo.dispose();
-      particleMat.dispose();
-      shapes.forEach((s) => {
-        s.geometry.dispose();
-        (s.material as THREE.Material).dispose();
-      });
+      try {
+        renderer.dispose();
+        particleGeo.dispose();
+        particleMat.dispose();
+        shapes.forEach((s) => {
+          s.geometry.dispose();
+          if (Array.isArray(s.material)) {
+            s.material.forEach((m) => m.dispose());
+          } else {
+            (s.material as THREE.Material).dispose();
+          }
+        });
+      } catch {
+        // ignore cleanup errors
+      }
     };
   }, []);
 

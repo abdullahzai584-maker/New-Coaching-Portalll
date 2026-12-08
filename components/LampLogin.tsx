@@ -1,15 +1,159 @@
 'use client';
 
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { GraduationCap, Lightbulb, Eye, EyeOff } from 'lucide-react';
-import Lamp3D from './Lamp3D';
+import React, { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
+import { Lightbulb } from 'lucide-react';
 
-type LoginTab = 'client' | 'trial' | 'owner';
+// ── Particle live wallpaper ─────────────────────────────────────────────
+const ParticleCanvas: React.FC = () => {
+  const canvasRef = React.useRef<HTMLCanvasElement>(null);
 
-interface LampLoginProps {
-  loginTab: LoginTab;
-  setLoginTab: (t: LoginTab) => void;
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    type P = { x: number; y: number; vx: number; vy: number; r: number; o: number };
+    let particles: P[] = [];
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const resize = () => {
+      canvas.width = canvas.parentElement!.clientWidth;
+      canvas.height = canvas.parentElement!.clientHeight;
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    grad.addColorStop(0, '#0a0a1e');
+    grad.addColorStop(0.5, '#1a1a3e');
+    grad.addColorStop(1, '#0f0f23');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const count = Math.min(80, Math.floor((canvas.width * canvas.height) / 2000));
+    particles = Array.from({ length: count }, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      vx: (Math.random() - 0.5) * 0.3,
+      vy: (Math.random() - 0.5) * 0.3,
+      r: Math.max(1, Math.random() * 2),
+      o: Math.random() * 0.5 + 0.1,
+    }));
+
+    const animate = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < particles.length; i++) {
+        const p1 = particles[i];
+        for (let j = i + 1; j < particles.length; j++) {
+          const p2 = particles[j];
+          const dx = p1.x - p2.x;
+          const dy = p1.y - p2.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < 120) {
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.strokeStyle = `rgba(150,100,200,${0.3 * (1 - dist / 120)})`;
+            ctx.stroke();
+          }
+        }
+      }
+
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.x < 0) p.x = canvas.width;
+        if (p.x > canvas.width) p.x = 0;
+        if (p.y < 0) p.y = canvas.height;
+        if (p.y > canvas.height) p.y = 0;
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(180,120,250,${p.o})`;
+        ctx.fill();
+      }
+
+      timer = setTimeout(animate, 33);
+    };
+
+    animate();
+    return () => {
+      window.removeEventListener('resize', resize);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />;
+};
+
+// ── Glass input ──────────────────────────────────────────────────────────
+const GlassInput: React.FC<{
+  label: string;
+  type?: string;
+  placeholder: string;
+  value: string;
+  onChange: React.ChangeEventHandler<HTMLInputElement>;
+  required?: boolean;
+}> = ({ label, type = 'text', placeholder, value, onChange, required }) => (
+  <div className="mb-4">
+    <label className="block text-xs font-medium text-slate-400 mb-1.5">{label}</label>
+    <div className="relative group">
+      <input
+        type={type}
+        placeholder={placeholder}
+        value={value}
+        onChange={onChange}
+        required={required}
+        className="w-full rounded-xl border-2 border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-100 outline-none transition-all duration-200 backdrop-blur-md placeholder-slate-500 focus:border-purple-500/60 focus:bg-white/10"
+      />
+      {required && (
+        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500 opacity-50">
+          Required
+        </span>
+      )}
+    </div>
+  </div>
+);
+
+// ── Glass button ─────────────────────────────────────────────────────────
+const GlassButton: React.FC<{
+  children: React.ReactNode;
+  disabled: boolean;
+}> = ({ children, disabled }) => (
+  <button
+    type="submit"
+    disabled={disabled}
+    className="w-full rounded-xl bg-gradient-to-r from-purple-600 to-pink-500 py-3 text-sm font-semibold text-white shadow-2xl shadow-purple-400/25 transition-all duration-200 hover:from-purple-500 hover:to-pink-400 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
+  >
+    {children}
+  </button>
+);
+
+// ── Tab button ────────────────────────────────────────────────────────────
+const TabButton: React.FC<{
+  active: boolean;
+  label: string;
+  onClick: () => void;
+}> = ({ active, label, onClick }) => {
+  const base = 'rounded-xl px-3 py-1.5 font-medium transition text-xs sm:text-sm';
+  const on = 'bg-gradient-to-r from-purple-500 to-pink-400 text-white shadow-md shadow-purple-400/25';
+  const off = 'text-slate-300 hover:text-purple-400';
+  return (
+    <button type="button" onClick={onClick} className={active ? `${base} ${on}` : `${base} ${off}`}>
+      {label}
+    </button>
+  );
+};
+
+// ── Props ────────────────────────────────────────────────────────────────
+export interface LampLoginProps {
+  loginTab: 'client' | 'trial' | 'owner';
+  setLoginTab: (t: 'client' | 'trial' | 'owner') => void;
   email: string;
   setEmail: (v: string) => void;
   password: string;
@@ -22,9 +166,7 @@ interface LampLoginProps {
   hpRef: React.RefObject<HTMLInputElement | null>;
 }
 
-const spring = { type: 'spring', stiffness: 200, damping: 20 } as const;
-const fade = { duration: 0.9, ease: 'easeInOut' } as const;
-
+// ── Main component ───────────────────────────────────────────────────────
 export default function LampLogin({
   loginTab,
   setLoginTab,
@@ -39,197 +181,186 @@ export default function LampLogin({
   toast,
   hpRef,
 }: LampLoginProps) {
-  const [isOn, setIsOn] = useState(false);
-  const [showPass, setShowPass] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [isLampOn, setIsLampOn] = useState(false);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSubmit(e);
+  };
 
   return (
-    <div className="lamp-page relative min-h-screen w-full overflow-hidden">
-      {/* Dark room layer (lamp OFF) */}
-      <motion.div
-        aria-hidden="true"
-        className="lamp-bg-dark pointer-events-none absolute inset-0"
-        animate={{ opacity: isOn ? 0 : 1 }}
-        transition={fade}
+    <div className="lamp-page min-h-screen w-full overflow-hidden relative">
+      {/* ── Background ── */}
+      <div className="absolute inset-0">
+        <div
+          className="absolute top-0 left-0 w-full h-full"
+          style={{ background: 'linear-gradient(180deg, #0d0d20 0%, #0a0a1e 50%, #050510 100%)' }}
+        />
+        <ParticleCanvas />
+        <div
+          className="absolute -inset-4 rounded-2xl opacity-5"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 20% 20%, rgba(150,50,200,0.08) 0%, transparent 50%), ' +
+              'radial-gradient(circle at 80% 80%, rgba(50,150,255,0.05) 0%, transparent 50%)',
+          }}
+        />
+      </div>
+
+      {/* ── Floating accent orbs ── */}
+      <div
+        className="absolute top-1/2 -translate-y-1/2 left-2 w-96 h-96 rounded-full opacity-5 bg-purple-500 blur-xl"
+        style={{ animation: 'float 20s ease-in-out infinite' }}
       />
-      {/* Light glass room layer (lamp ON) */}
-      <motion.div
-        aria-hidden="true"
-        className="lamp-bg-light pointer-events-none absolute inset-0"
-        animate={{ opacity: isOn ? 1 : 0 }}
-        transition={fade}
-      />
-      {/* Warm glow that blooms when the lamp turns on */}
-      <motion.div
-        aria-hidden="true"
-        className="lamp-glow pointer-events-none absolute inset-0"
-        animate={{ opacity: isOn ? 1 : 0 }}
-        transition={{ duration: 1.1, ease: 'easeOut' }}
+      <div
+        className="absolute bottom-1/2 -translate-x-1/2 right-2 w-64 h-64 rounded-full opacity-5 bg-pink-500 blur-xl"
+        style={{ animation: 'float 25s ease-in-out infinite' }}
       />
 
       <div className="relative z-10 mx-auto grid min-h-screen w-full max-w-6xl grid-cols-1 items-center gap-6 px-4 py-8 sm:px-6 lg:grid-cols-2 lg:gap-10 lg:py-12">
-        {/* 3D lamp — floats directly on the page, no box */}
-        <div className="flex flex-col items-center justify-center">
-          <p
-            className={`mb-4 text-center text-[11px] uppercase tracking-[0.35em] transition-colors duration-700 sm:text-xs ${
-              isOn ? 'text-purple-500' : 'text-purple-300/80'
-            }`}
-          >
-            Pull the string to toggle login
-          </p>
-
-          <button
-            type="button"
-            onClick={() => setIsOn((v) => !v)}
-            aria-pressed={isOn}
-            aria-label={isOn ? 'Turn lamp off and hide login form' : 'Turn lamp on and show login form'}
-            className="lamp-stage group relative block h-[320px] w-full max-w-[360px] cursor-pointer outline-none sm:h-[420px] sm:max-w-[440px] lg:h-[520px] lg:max-w-[520px]"
-          >
-            <Lamp3D isOn={isOn} />
-            <span className="sr-only">Toggle lamp</span>
-          </button>
-
-          <div
-            className={`mt-4 flex items-center gap-2 text-xs transition-colors duration-700 ${
-              isOn ? 'text-slate-500' : 'text-slate-400'
-            }`}
-          >
-            <Lightbulb className={`h-4 w-4 ${isOn ? 'text-purple-600' : 'text-purple-300'}`} />
-            <span>{isOn ? 'Lamp is on — form unlocked' : 'Lamp is off — click the lamp or string'}</span>
+        {/* ── Glass card ── */}
+        <motion.div
+          initial={{ opacity: 0, y: 40, scale: 0.95 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 20, scale: 0.95 }}
+          className="lamp-card w-full max-w-md sm:max-w-md lg:max-w-lg rounded-2xl border border-white/20 bg-white/20 backdrop-blur-3xl shadow-3xl shadow-black/20 overflow-hidden"
+        >
+          {/* Header */}
+          <div className="h-16 bg-gradient-to-r from-purple-600 to-pink-500 flex items-center justify-center">
+            <h1 className="text-xl font-bold text-white tracking-tight">Our Coaching ERP</h1>
           </div>
-        </div>
 
-        {/* Glass form side */}
-        <div className="flex items-center justify-center">
-          <AnimatePresence mode="wait">
-            {isOn ? (
-              <motion.div
-                key="form"
-                initial={{ opacity: 0, y: 24, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 16, scale: 0.98 }}
-                transition={spring}
-                className="lamp-card w-full max-w-md rounded-3xl border border-white/70 bg-white/55 p-5 shadow-xl backdrop-blur-2xl sm:p-6"
-              >
-                <div className="mb-5 text-center space-y-1">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-purple-200/70 bg-purple-100/50 px-3 py-1 text-xs font-medium text-purple-700 backdrop-blur-md">
-                    <GraduationCap className="h-3.5 w-3.5" /> Our Coaching ERP
-                  </div>
-                  <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Welcome Back</h1>
-                  <p className="text-xs text-slate-500">Sign in to your coaching portal</p>
-                </div>
+          {/* Body */}
+          <div className="p-6 space-y-5">
+            {/* Tabs */}
+            <div className="grid grid-cols-3 gap-1">
+              <TabButton
+                active={loginTab === 'trial'}
+                label="2-Day Trial"
+                onClick={() => setLoginTab('trial')}
+              />
+              <TabButton
+                active={loginTab === 'client'}
+                label="Institute / Staff / Student"
+                onClick={() => setLoginTab('client')}
+              />
+              <TabButton
+                active={loginTab === 'owner'}
+                label="Platform Owner"
+                onClick={() => setLoginTab('owner')}
+              />
+            </div>
 
-                <div className="mb-4 grid grid-cols-3 gap-1.5 rounded-2xl border border-white/60 bg-white/40 p-1 text-[11px] backdrop-blur-md sm:text-xs">
-                  {(
-                    [
-                      ['trial', '2-Day Trial'],
-                      ['client', 'Institute / Staff / Student'],
-                      ['owner', 'Platform Owner'],
-                    ] as [LoginTab, string][]
-                  ).map(([tab, label]) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => setLoginTab(tab)}
-                      className={`truncate rounded-xl px-1 py-2 font-medium transition ${
-                        loginTab === tab
-                          ? 'bg-gradient-to-r from-purple-600 to-fuchsia-500 text-white shadow-md shadow-purple-500/25'
-                          : 'text-slate-500 hover:text-purple-700'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+            {/* Honeypot */}
+            <input
+              ref={hpRef}
+              type="text"
+              name="hp"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', opacity: 0 }}
+            />
 
-                <form onSubmit={onSubmit} className="space-y-3.5">
-                  {/* honeypot bot check: must remain empty */}
-                  <input
-                    ref={hpRef}
-                    type="text"
-                    name="hp"
-                    tabIndex={-1}
-                    autoComplete="off"
-                    aria-hidden="true"
-                    style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', opacity: 0 }}
-                  />
-                  {loginTab === 'trial' ? (
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Coaching / Academy Name</label>
-                      <input
-                        type="text"
-                        value={trialName}
-                        onChange={(e) => setTrialName(e.target.value)}
-                        placeholder="e.g. Apex Coaching Center"
-                        className="w-full rounded-xl border border-purple-200/70 bg-white/60 px-3.5 py-2.5 text-sm text-slate-800 backdrop-blur-md focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-300/50"
-                      />
-                    </div>
-                  ) : (
-                    <>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">Email address</label>
-                        <input
-                          type="email"
-                          required
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder={loginTab === 'owner' ? 'owner@domain.com' : 'admin / teacher / student email'}
-                          className="w-full rounded-xl border border-purple-200/70 bg-white/60 px-3.5 py-2.5 text-sm text-slate-800 backdrop-blur-md focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-300/50"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">Password</label>
-                        <div className="relative">
-                          <input
-                            type={showPass ? 'text' : 'password'}
-                            required
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="Enter your password"
-                            className="w-full rounded-xl border border-purple-200/70 bg-white/60 px-3.5 py-2.5 pr-10 text-sm text-slate-800 backdrop-blur-md focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-300/50"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPass((v) => !v)}
-                            aria-label={showPass ? 'Hide password' : 'Show password'}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-purple-600"
-                          >
-                            {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                          </button>
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={authLoading}
-                    className="w-full rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-500 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-500/30 transition hover:from-purple-500 hover:to-fuchsia-400 disabled:opacity-50"
-                  >
-                    {authLoading ? 'Signing in...' : loginTab === 'trial' ? 'Start 2-Day Free Trial' : 'Sign In'}
-                  </button>
-                </form>
-
-                {toast && (
-                  <div className="mt-3 rounded-xl border border-purple-200/70 bg-purple-100/50 px-3 py-2 text-center text-xs text-purple-700 backdrop-blur-md">
-                    {toast}
-                  </div>
-                )}
-              </motion.div>
+            {/* Form fields */}
+            {loginTab === 'trial' ? (
+              <GlassInput
+                label="Coaching / Academy Name"
+                type="text"
+                placeholder="e.g. Apex Coaching Center"
+                value={trialName}
+                onChange={(e) => setTrialName(e.target.value)}
+                required
+              />
             ) : (
-              <motion.div
-                key="hint"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="hidden max-w-sm rounded-3xl border border-white/10 bg-white/5 p-6 text-center text-sm text-slate-300 backdrop-blur-xl lg:block"
-              >
-                <p className="font-semibold text-slate-100">The room is dark.</p>
-                <p className="mt-1 text-slate-400">Click the lamp or pull its string to light up the room and reveal the login form.</p>
-              </motion.div>
+              <>
+                <GlassInput
+                  label="Email address"
+                  type="email"
+                  placeholder={loginTab === 'owner' ? 'owner@domain.com' : 'admin / teacher / student email'}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+                <GlassInput
+                  label="Password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <label className="form-checkbox flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={showPassword}
+                      onChange={() => setShowPassword((v) => !v)}
+                      className="sr-only"
+                    />
+                    <span className="relative inline-flex items-center rounded w-4 h-4 border-2 border-white/30 bg-white/5">
+                      <span
+                        className={`absolute left-1.5 top-1.5 h-2 w-2 rounded-full bg-purple-500 transition-transform duration-200 ${showPassword ? 'scale-100' : 'scale-0'}`}
+                      />
+                    </span>
+                    <span className="text-slate-300">Show password</span>
+                  </label>
+                  <a href="mailto:support@our-service.pk" className="hover:text-purple-400 transition-colors">
+                    Forgot password?
+                  </a>
+                </div>
+              </>
             )}
-          </AnimatePresence>
-        </div>
+
+            {/* Submit */}
+            <form onSubmit={handleSubmit}>
+              <GlassButton disabled={authLoading}>
+                {authLoading
+                  ? 'Signing in...'
+                  : loginTab === 'trial'
+                  ? 'Start 2-Day Free Trial'
+                  : 'Sign In'}
+              </GlassButton>
+            </form>
+
+            {/* Toast */}
+            {toast && (
+              <div className="mt-3 rounded-xl border border-purple-200/70 bg-purple-100/50 px-3 py-2 text-center text-xs text-purple-700 backdrop-blur-md">
+                {toast}
+              </div>
+            )}
+          </div>
+
+          {/* Footer */}
+          <div className="p-3 border-t border-white/10 text-center text-xs text-slate-400">
+            © {new Date().getFullYear()} Our Coaching ERP. All rights reserved.
+          </div>
+        </motion.div>
+
+        {/* Lamp toggle */}
+        {loginTab !== 'trial' && (
+          <motion.div
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            className="absolute bottom-6 left-6 rounded-full border-4 border-white/20 bg-white/5 backdrop-blur-md cursor-pointer"
+            onClick={() => setIsLampOn((v) => !v)}
+            aria-label={isLampOn ? 'Turn lamp off' : 'Turn lamp on'}
+          >
+            <Lightbulb className={`h-8 w-8 transition-colors ${isLampOn ? 'text-purple-400' : 'text-slate-500'}`} />
+          </motion.div>
+        )}
       </div>
+
+      {/* Lamp glow when on */}
+      {isLampOn && (
+        <motion.div
+          className="absolute bottom-0 left-1/2 -translate-x-1/2 w-24 h-80 bg-gradient-to-t from-purple-400 to-pink-300 rounded-3xl opacity-80 blur-lg"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 0.8 }}
+          exit={{ opacity: 0 }}
+        />
+      )}
     </div>
   );
 }

@@ -293,6 +293,10 @@ a, button, input, select, textarea,
   box-shadow: 0 22px 48px -18px rgba(30, 27, 75, 0.32);
 }
 @keyframes glassIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50%       { transform: translateY(-24px); }
+}
 [data-theme='purple'] .portal-shell main .backdrop-blur-xl { animation: glassIn .5s var(--ease) both; }
 [data-theme='purple'] .portal-shell .grid > .backdrop-blur-xl:nth-child(1) { animation-delay: .04s; }
 [data-theme='purple'] .portal-shell .grid > .backdrop-blur-xl:nth-child(2) { animation-delay: .10s; }
